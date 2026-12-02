@@ -162,6 +162,28 @@ public final class AppointmentResponseService
     }
 
     /**
+     * Find and build the responses of an appointment that may be shown in the front office: the responses to the entries
+     * displayed only in the back office are left out
+     *
+     * @param nIdAppointment
+     *            the appointment id
+     * @param request
+     *            the request
+     * @return the list of the responses to the entries displayed in the front office
+     */
+    public static List<Response> findAndBuildListResponseFront( int nIdAppointment, HttpServletRequest request )
+    {
+        List<Response> listResponses = findAndBuildListResponse( nIdAppointment, request );
+        Map<Integer, Boolean> mapOnlyDisplayInBack = new HashMap<>( );
+        listResponses.removeIf( response -> response.getEntry( ) == null
+                || mapOnlyDisplayInBack.computeIfAbsent( response.getEntry( ).getIdEntry( ), nIdEntry -> {
+                    Entry entry = EntryHome.findByPrimaryKey( nIdEntry );
+                    return entry == null || entry.isOnlyDisplayInBack( );
+                } ) );
+        return listResponses;
+    }
+
+    /**
      * Build a map from the list response
      *
      * @param listResponse

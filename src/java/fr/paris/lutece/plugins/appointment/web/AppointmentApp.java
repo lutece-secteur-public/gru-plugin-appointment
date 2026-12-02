@@ -51,7 +51,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -138,6 +137,7 @@ import fr.paris.lutece.portal.web.cdi.mvc.Models;
 import fr.paris.lutece.portal.web.xpages.XPage;
 import fr.paris.lutece.util.ErrorMessage;
 import fr.paris.lutece.util.html.HtmlTemplate;
+import fr.paris.lutece.util.http.SecurityUtil;
 import fr.paris.lutece.util.url.UrlItem;
 
 /**
@@ -288,7 +288,7 @@ public class AppointmentApp extends MVCApplication
     private static final String ERROR_MESSAGE_CAPTCHA = "portal.admin.message.wrongCaptcha";
     private static final String ERROR_MESSAGE_NB_MIN_DAYS_BETWEEN_TWO_APPOINTMENTS = "appointment.validation.appointment.NbMinDaysBetweenTwoAppointments.error";
     private static final String ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_PERIOD = "appointment.validation.appointment.NbMaxAppointmentsOnAPeriod.error";
-    private static final String ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_CATEGORY = "appointment.validation.appointment.NbMaxAppointmentsOnCategory.error";
+    private static final String ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_CATEGORY = "appointment.validation.appointment.NbMaxAppointmentsOnCategory.front.error";
     private static final String ERROR_MESSAGE_FORM_NOT_ACTIVE = "appointment.validation.appointment.formNotActive";
     private static final String ERROR_MESSAGE_NO_STARTING_VALIDITY_DATE = "appointment.validation.appointment.noStartingValidityDate";
     private static final String ERROR_MESSAGE_FORM_NO_MORE_VALID = "appointment.validation.appointment.formNoMoreValid";
@@ -995,23 +995,9 @@ public class AppointmentApp extends MVCApplication
         if ( _appointmentForm.getEnableMandatoryEmail( )
                 && !AppointmentUtilities.checkNbMaxAppointmentsDefinedOnCategory( _notValidatedAppointment, strEmail, _appointmentForm, listAppointments ) )
         {
-            StringJoiner builder = new StringJoiner( StringUtils.SPACE );
-            String lf = System.getProperty( "line.separator" );
-            for ( AppointmentDTO appt : listAppointments )
-            {
-                builder.add( appt.getLastName( ) );
-                builder.add( appt.getFirstName( ) );
-                builder.add( appt.getDateOfTheAppointment( ) );
-                builder.add( appt.getStartingTime( ).toString( ) );
-                builder.add( lf );
-            }
-            Object [ ] tabAppointment = {
-                    builder.toString( )
-            };
-
-            String strErrorMessageDateWithAppointments = I18nService.getLocalizedString( ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_CATEGORY, tabAppointment,
-                    locale );
-            addError( strErrorMessageDateWithAppointments );
+            // The e-mail typed in the front office is not proven to belong to the visitor: never list the other
+            // appointments (names, dates) made with this e-mail
+            addError( ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_CATEGORY, locale );
             bErrors = true;
         }
         if ( CollectionUtils.isNotEmpty( listFormErrors ) )
@@ -1509,7 +1495,7 @@ public class AppointmentApp extends MVCApplication
             model.put( MARK_FORM, FormService.buildAppointmentForm( appointmentDto.getIdForm( ), 0 ) );
             model.put( MARK_FORM_MESSAGES, FormMessageService.findFormMessageByIdForm( appointmentDto.getIdForm( ) ) );
             AppointmentDTO appointmentDTO = AppointmentService.buildAppointmentDTOFromIdAppointment( nIdAppointment );
-            appointmentDTO.setListResponse( AppointmentResponseService.findAndBuildListResponse( nIdAppointment, request ) );
+            appointmentDTO.setListResponse( AppointmentResponseService.findAndBuildListResponseFront( nIdAppointment, request ) );
             appointmentDTO.setMapResponsesByIdEntry( AppointmentResponseService.buildMapFromListResponse( appointmentDTO.getListResponse( ) ) );
             model.put( MARK_LIST_RESPONSE_RECAP_DTO, AppointmentUtilities.buildListResponse( appointmentDTO, request, getLocale( request ) ) );
             model.put( MARK_USER, UserService.findUserById( appointment.getIdUser( ) ) );
@@ -1632,7 +1618,9 @@ public class AppointmentApp extends MVCApplication
             if ( Boolean.parseBoolean( request.getParameter( PARAMETER_FROM_MY_APPOINTMENTS ) ) )
             {
                 String strFromUrl = request.getParameter( MARK_FROM_URL );
-                model.put( MARK_BACK_URL, StringUtils.isNotEmpty( strFromUrl ) ? strFromUrl : getViewUrl( VIEW_GET_MY_APPOINTMENTS ) );
+                // Only a URL of the site (or of an allowed host) may become the back link: no open redirection
+                boolean bSafeFromUrl = StringUtils.isNotEmpty( strFromUrl ) && SecurityUtil.isInternalRedirectUrlSafe( strFromUrl, request );
+                model.put( MARK_BACK_URL, bSafeFromUrl ? strFromUrl : getViewUrl( VIEW_GET_MY_APPOINTMENTS ) );
             }
             return getXPage( TEMPLATE_APPOINTMENT_CANCELED, getLocale( request ), model );
         }
