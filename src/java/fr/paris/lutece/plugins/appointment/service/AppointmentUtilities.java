@@ -116,6 +116,7 @@ public final class AppointmentUtilities
     public static final String MARK_PERMISSION_ACCESS_CODE = "permission_access_code";
     public static final String OLD_APPOINTMENT_DTO = "oldAppointment";
     public static final String SESSION_TASK_TIMER_SLOT = "appointment.session.task.timer.slot";
+    private static final String SESSION_TASK_TIMER_PLACES_SUFFIX = ".places";
 
     public static final String PROPERTY_DEFAULT_EXPIRED_TIME_EDIT_APPOINTMENT = "appointment.edit.expired.time";
 
@@ -672,6 +673,7 @@ public final class AppointmentUtilities
             if ( !task.isDone( ) )
                 task.cancel( false );
             request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + idSlot );
+            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + idSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
         }
     }
 
@@ -728,6 +730,7 @@ public final class AppointmentUtilities
                 SlotSafeService.decrementPotentialRemainingPlaces( nbPotentialPlacesTaken, slot.getIdSlot( ) );
 
                 request.getSession( ).setAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ), scheduledFuture );
+                request.getSession( ).setAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ) + SESSION_TASK_TIMER_PLACES_SUFFIX, nbPotentialPlacesTaken );
                 return scheduledFuture;
             }
             appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
@@ -739,6 +742,99 @@ public final class AppointmentUtilities
             lock.unlock( );
         }
         return null;
+    }
+
+    /**
+     * Compute the number of places a slot can offer to an appointment, as {@link #putTimerInSession} would, without holding them: the
+     * potential remaining places of the slot are not changed
+     *
+     * @param slot
+     *            the slot, read from the database
+     * @param appointmentDTO
+     *            the appointment, whose max potential booked seats are updated
+     * @param maxPeoplePerAppointment
+     *            the max people per appointment
+     */
+    public static void computeOfferedSeats( Slot slot, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment )
+    {
+        int nbPotentialRemainingPlaces = slot.getNbPotentialRemainingPlaces( );
+        if ( nbPotentialRemainingPlaces > 0 )
+        {
+            int nbPotentialPlacesTaken = Math.min( nbPotentialRemainingPlaces, maxPeoplePerAppointment );
+            appointmentDTO.setNbMaxPotentialBookedSeats( Math.min( nbPotentialPlacesTaken + appointmentDTO.getNbMaxPotentialBookedSeats( ), maxPeoplePerAppointment ) );
+        }
+        else
+        {
+            appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+        }
+    }
+
+    /**
+     * Hold the places of the slots of an appointment for this session, once its booking form has been posted and validated. The session
+     * holds places on one appointment only: the places it still holds on other slots are given back first. When the slots are already
+     * held by this session (form posted again), nothing changes
+     *
+     * @param request
+     *            the request
+     * @param appointmentDTO
+     *            the appointment
+     * @param maxPeoplePerAppointment
+     *            the max people per appointment
+     * @param setHeldSlots
+     *            the ids of the slots held by this session, updated
+     * @return true if the places are held, false if a slot has no more place (nothing is held then)
+     */
+    public static boolean holdSlotsInSession( HttpServletRequest request, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment, Set<Integer> setHeldSlots )
+    {
+        List<Slot> listSlot = appointmentDTO.getSlot( );
+        if ( CollectionUtils.isEmpty( listSlot ) )
+        {
+            return false;
+        }
+        if ( listSlot.stream( ).allMatch( slot -> setHeldSlots.contains( slot.getIdSlot( ) ) && isSlotHeldInSession( request, slot.getIdSlot( ) ) )
+                && setHeldSlots.size( ) == listSlot.size( ) )
+        {
+            return appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0;
+        }
+        releaseSlotsHeldInSession( request, setHeldSlots );
+        appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+        for ( Slot slot : listSlot )
+        {
+            if ( putTimerInSession( request, slot.getIdSlot( ), appointmentDTO, maxPeoplePerAppointment ) == null )
+            {
+                releaseSlotsHeldInSession( request, setHeldSlots );
+                appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+                return false;
+            }
+            setHeldSlots.add( slot.getIdSlot( ) );
+        }
+        return appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0;
+    }
+
+    /**
+     * Give back at once the places this session holds on slots: the timers are cancelled and the places they would give back at their
+     * end are given back now
+     *
+     * @param request
+     *            the request
+     * @param setHeldSlots
+     *            the ids of the slots held by this session, emptied
+     */
+    public static void releaseSlotsHeldInSession( HttpServletRequest request, Set<Integer> setHeldSlots )
+    {
+        for ( Integer nIdSlot : setHeldSlots )
+        {
+            ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot );
+            Object places = request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
+            // cancel returns false when the timer has already given the places back
+            if ( task != null && task.cancel( false ) && places instanceof Integer )
+            {
+                SlotSafeService.incrementPotentialRemainingPlaces( new SlotEditTask( nIdSlot, (Integer) places ) );
+            }
+            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot );
+            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
+        }
+        setHeldSlots.clear( );
     }
 
     /**

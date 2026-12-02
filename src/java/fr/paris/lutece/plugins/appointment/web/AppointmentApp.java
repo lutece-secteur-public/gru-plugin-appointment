@@ -41,6 +41,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -344,6 +345,8 @@ public class AppointmentApp extends MVCApplication
     private AppointmentFormDTO _appointmentForm;
     private AppointmentDTO _notValidatedAppointment;
     private AppointmentDTO _validatedAppointment;
+    // The slots on which this session holds places: one appointment at a time, after a validated post of the booking form
+    private final Set<Integer> _setHeldSlots = new HashSet<>( );
 
     /**
      * Get the calendar view
@@ -785,10 +788,15 @@ public class AppointmentApp extends MVCApplication
 
             boolean bool = true;
             // Displayed again, back from the summary: the places this session still holds on the slots are its own, keep them
-            // instead of holding them a second time (the slot would look full)
+            // (the slot would look full). The display itself never holds places: they are held once the form is posted and validated
             int nHeldSeats = _notValidatedAppointment.getNbMaxPotentialBookedSeats( );
-            boolean bSlotsHeld = nHeldSeats > 0
-                    && listSlot.stream( ).allMatch( s -> s.getIdSlot( ) != 0 && AppointmentUtilities.isSlotHeldInSession( request, s.getIdSlot( ) ) );
+            boolean bSlotsHeld = nHeldSeats > 0 && listSlot.stream( ).allMatch(
+                    s -> s.getIdSlot( ) != 0 && _setHeldSlots.contains( s.getIdSlot( ) ) && AppointmentUtilities.isSlotHeldInSession( request, s.getIdSlot( ) ) );
+            if ( !bSlotsHeld )
+            {
+                // Another slot is displayed: the places this session held for its previous choice are given back
+                AppointmentUtilities.releaseSlotsHeldInSession( request, _setHeldSlots );
+            }
             _notValidatedAppointment.setIdForm( nIdForm );
             _notValidatedAppointment.setSlot( null );
             _notValidatedAppointment.setNbMaxPotentialBookedSeats( 0 );
@@ -829,7 +837,7 @@ public class AppointmentApp extends MVCApplication
                 }
                 if ( !bSlotsHeld )
                 {
-                    AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
+                    AppointmentUtilities.computeOfferedSeats( slot, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
                 }
             }
             if ( bSlotsHeld )
@@ -1022,6 +1030,16 @@ public class AppointmentApp extends MVCApplication
             additionalParameters.put( PARAMETER_MODIFICATION_FORM, String.valueOf( Boolean.TRUE ) );
             additionalParameters.put( PARAMETER_IS_MODIFICATION, String.valueOf( Boolean.TRUE ) );
             return redirect( request, VIEW_APPOINTMENT_FORM, additionalParameters );
+        }
+        // The places are held for this session only now, after a validated post of the form, never on its display
+        if ( !AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ), _setHeldSlots )
+                || ( nbBookedSeats > _notValidatedAppointment.getNbMaxPotentialBookedSeats( ) && !_notValidatedAppointment.getOverbookingAllowed( ) ) )
+        {
+            AppointmentUtilities.releaseSlotsHeldInSession( request, _setHeldSlots );
+            int nIdForm = _notValidatedAppointment.getIdForm( );
+            _notValidatedAppointment = null;
+            addError( ERROR_MESSAGE_SLOT_FULL, locale );
+            return redirect( request, VIEW_APPOINTMENT_CALENDAR, PARAMETER_ID_FORM, nIdForm, PARAMETER_NB_PLACE_TO_TAKE, _nNbPlacesToTake );
         }
         _validatedAppointment = _notValidatedAppointment;
         _notValidatedAppointment = null;

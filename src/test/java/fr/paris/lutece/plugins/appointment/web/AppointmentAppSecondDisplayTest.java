@@ -75,7 +75,8 @@ public class AppointmentAppSecondDisplayTest extends LuteceTestCase
     }
 
     /**
-     * The place held by the first display stays the place of the user: the second display still offers it, and does not hold it twice
+     * The place offered by the first display is offered again by the second one; no display holds it (it is held by the validated post of
+     * the form)
      *
      * @throws Exception
      *             if the form cannot be displayed
@@ -97,14 +98,14 @@ public class AppointmentAppSecondDisplayTest extends LuteceTestCase
 
         instance.getViewAppointmentForm( request );
         assertEquals( "places offered by the first display", 1, getNotValidatedAppointment( instance ).getNbMaxPotentialBookedSeats( ) );
-        assertEquals( 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertEquals( 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
         // "Modify" on the summary: the same session asks the form of the same slot again
         instance.getViewAppointmentForm( request );
         AppointmentDTO appointment = getNotValidatedAppointment( instance );
         assertTrue( "the second display must not go back to the calendar", appointment != null );
         assertEquals( "places offered by the second display", 1, appointment.getNbMaxPotentialBookedSeats( ) );
-        assertEquals( 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertEquals( 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
     }
 
     private static AppointmentDTO getNotValidatedAppointment( AppointmentApp instance ) throws ReflectiveOperationException
