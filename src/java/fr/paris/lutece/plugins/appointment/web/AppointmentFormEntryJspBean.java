@@ -819,4 +819,15 @@ public class AppointmentFormEntryJspBean extends AbstractAppointmentJspBean
         return urlItem.getUrl( );
     }
 
+
+    /**
+     * {@inheritDoc} Every question and every choice designated by the request must belong to an appointment form the user may modify
+     * (permission and workgroup), and to the form of the request when it gives one.
+     */
+    @Override
+    public String processController( HttpServletRequest request, jakarta.servlet.http.HttpServletResponse response ) throws AccessDeniedException
+    {
+        EntryRequestAuthorization.check( request );
+        return super.processController( request, response );
+    }
 }
