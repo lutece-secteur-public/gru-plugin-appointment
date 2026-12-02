@@ -39,11 +39,18 @@ import java.util.Map;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 
+import fr.paris.lutece.api.user.User;
 import fr.paris.lutece.portal.business.portlet.Portlet;
 import fr.paris.lutece.portal.business.portlet.PortletHome;
+import fr.paris.lutece.portal.business.portlet.PortletType;
 import fr.paris.lutece.portal.business.portlet.PortletTypeHome;
 import fr.paris.lutece.portal.service.i18n.I18nService;
+import fr.paris.lutece.portal.service.portlet.PortletResourceIdService;
+import fr.paris.lutece.portal.service.rbac.RBACService;
+import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.web.constants.Messages;
 import fr.paris.lutece.portal.service.security.SecurityTokenService;
 import fr.paris.lutece.portal.web.portlet.PortletJspBean;
 
@@ -80,6 +87,12 @@ public abstract class AbstractPortletJspBean extends PortletJspBean
             return I18nService.getLocalizedString( MESSAGE_PORTLET_TYPE_NOT_FOUND, getLocale( ) );
         }
 
+        // the screen needs the permission the creation needs: CREATE on the type of the portlet of this bean
+        if ( !StringUtils.equals( getPortletTypeId( ), strPortletTypeId ) || !isAuthorizedOnPortletType( getPortletTypeId( ), PortletResourceIdService.PERMISSION_CREATE ) )
+        {
+            return getAccessDeniedHtml( strPortletTypeId, PortletResourceIdService.PERMISSION_CREATE );
+        }
+
         Map<String, Object> model = getPortletModel( );
         model.put( SecurityTokenService.MARK_TOKEN, getSecurityTokenService( ).getToken( request, ACTION_CREATE_PORTLET ) );
 
@@ -100,10 +113,72 @@ public abstract class AbstractPortletJspBean extends PortletJspBean
             return I18nService.getLocalizedString( MESSAGE_PORTLET_NOT_FOUND, getLocale( ) );
         }
 
+        // the screen needs the permission the modification needs: MANAGE on the type of the portlet
+        if ( !StringUtils.equals( getPortletTypeId( ), portlet.getPortletTypeId( ) )
+                || !isAuthorizedOnPortletType( portlet.getPortletTypeId( ), PortletResourceIdService.PERMISSION_MANAGE ) )
+        {
+            return getAccessDeniedHtml( portlet.getPortletTypeId( ), PortletResourceIdService.PERMISSION_MANAGE );
+        }
+
         Map<String, Object> model = getPortletModel( portlet );
         model.put( SecurityTokenService.MARK_TOKEN, getSecurityTokenService( ).getToken( request, ACTION_MODIFY_PORTLET ) );
 
         return getModifyTemplate( portlet, model ).getHtml( );
+    }
+
+    /**
+     * Returns the type of the portlets this bean creates and modifies
+     *
+     * @return the portlet type id
+     */
+    protected abstract String getPortletTypeId( );
+
+    /**
+     * Checks that the current user may create a portlet of the type of this bean on a page: CREATE on the portlet type, page in his
+     * perimeter
+     *
+     * @param request
+     *            the request
+     * @param nPageId
+     *            the page of the new portlet
+     * @return the URL of the access denied message, or null if allowed
+     */
+    protected String checkCreatePermission( HttpServletRequest request, int nPageId )
+    {
+        return checkPortletPermission( request, getPortletTypeId( ), PortletResourceIdService.PERMISSION_CREATE, nPageId );
+    }
+
+    /**
+     * Checks that the current user may modify a portlet: the portlet is of the type of this bean, MANAGE on its type, its page and the
+     * posted page in his perimeter
+     *
+     * @param request
+     *            the request
+     * @param portlet
+     *            the portlet, may be null
+     * @return the URL of the access denied message, or null if allowed
+     */
+    protected String checkModifyPermission( HttpServletRequest request, Portlet portlet )
+    {
+        if ( portlet == null || !StringUtils.equals( getPortletTypeId( ), portlet.getPortletTypeId( ) ) )
+        {
+            return getPageUrl( NumberUtils.toInt( request.getParameter( PARAMETER_PAGE_ID ), -1 ) );
+        }
+        int nPostedPageId = NumberUtils.toInt( request.getParameter( PARAMETER_PAGE_ID ), portlet.getPageId( ) );
+
+        return checkPortletPermission( request, portlet.getPortletTypeId( ), PortletResourceIdService.PERMISSION_MANAGE, portlet.getPageId( ), nPostedPageId );
+    }
+
+    private boolean isAuthorizedOnPortletType( String strPortletTypeId, String strPermission )
+    {
+        return RBACService.isAuthorized( PortletType.RESOURCE_TYPE, strPortletTypeId, strPermission, (User) getUser( ) );
+    }
+
+    private String getAccessDeniedHtml( String strPortletTypeId, String strPermission )
+    {
+        AppLogService.info( "Portlet screen refused: user {} may not {} a portlet of type {}", getUser( ), strPermission, strPortletTypeId );
+
+        return "<div class=\"alert alert-danger\" role=\"alert\">" + I18nService.getLocalizedString( Messages.USER_ACCESS_DENIED, getLocale( ) ) + "</div>";
     }
 
     /**

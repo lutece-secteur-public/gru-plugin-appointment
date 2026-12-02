@@ -39,6 +39,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import fr.paris.lutece.plugins.appointment.business.portlet.AppointmentFormListPortlet;
 import fr.paris.lutece.plugins.appointment.business.portlet.AppointmentFormListPortletHome;
+import fr.paris.lutece.portal.business.portlet.Portlet;
 import fr.paris.lutece.portal.business.portlet.PortletHome;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
@@ -75,6 +76,13 @@ public class AppointmentFormListPortletJspBean extends AbstractPortletJspBean
         String strPageId = request.getParameter( PARAMETER_PAGE_ID );
         int nPageId = Integer.parseInt( strPageId );
 
+        // the permission to create a portlet of this type, on a page in the perimeter of the user
+        String strAccessErrorUrl = checkCreatePermission( request, nPageId );
+        if ( strAccessErrorUrl != null )
+        {
+            return strAccessErrorUrl;
+        }
+
         // get portlet common attributes
         String strErrorUrl = setPortletCommonData( request, portlet );
 
@@ -106,7 +114,15 @@ public class AppointmentFormListPortletJspBean extends AbstractPortletJspBean
         // fetches portlet attributes
         String strPortletId = request.getParameter( PARAMETER_PORTLET_ID );
         int nPortletId = Integer.parseInt( strPortletId );
-        AppointmentFormListPortlet portlet = (AppointmentFormListPortlet) PortletHome.findByPrimaryKey( nPortletId );
+        Portlet portletFound = PortletHome.findByPrimaryKey( nPortletId );
+
+        // the permission to manage a portlet of this type, on its page and on the posted page, in the perimeter of the user
+        String strAccessErrorUrl = checkModifyPermission( request, portletFound );
+        if ( strAccessErrorUrl != null )
+        {
+            return strAccessErrorUrl;
+        }
+        AppointmentFormListPortlet portlet = (AppointmentFormListPortlet) portletFound;
 
         // retrieve portlet common attributes
         String strErrorUrl = setPortletCommonData( request, portlet );
@@ -121,5 +137,14 @@ public class AppointmentFormListPortletJspBean extends AbstractPortletJspBean
 
         // displays the page with the updated portlet
         return getPageUrl( portlet.getPageId( ) );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected String getPortletTypeId( )
+    {
+        return AppointmentFormListPortletHome.getInstance( ).getPortletTypeId( );
     }
 }

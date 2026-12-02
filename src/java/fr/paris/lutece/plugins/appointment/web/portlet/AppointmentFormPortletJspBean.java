@@ -134,6 +134,13 @@ public class AppointmentFormPortletJspBean extends AbstractPortletJspBean
         String strPageId = request.getParameter( PARAMETER_PAGE_ID );
         int nPageId = Integer.parseInt( strPageId );
 
+        // the permission to create a portlet of this type, on a page in the perimeter of the user
+        String strAccessErrorUrl = checkCreatePermission( request, nPageId );
+        if ( strAccessErrorUrl != null )
+        {
+            return strAccessErrorUrl;
+        }
+
         String strFormId = request.getParameter( PARAMETER_FORM );
 
         if ( StringUtils.isNotEmpty( strFormId ) && StringUtils.isNumeric( strFormId ) )
@@ -177,7 +184,15 @@ public class AppointmentFormPortletJspBean extends AbstractPortletJspBean
         // fetches portlet attributes
         String strPortletId = request.getParameter( PARAMETER_PORTLET_ID );
         int nPortletId = Integer.parseInt( strPortletId );
-        AppointmentFormPortlet portlet = (AppointmentFormPortlet) PortletHome.findByPrimaryKey( nPortletId );
+        Portlet portletFound = PortletHome.findByPrimaryKey( nPortletId );
+
+        // the permission to manage a portlet of this type, on its page and on the posted page, in the perimeter of the user
+        String strAccessErrorUrl = checkModifyPermission( request, portletFound );
+        if ( strAccessErrorUrl != null )
+        {
+            return strAccessErrorUrl;
+        }
+        AppointmentFormPortlet portlet = (AppointmentFormPortlet) portletFound;
 
         String strFormId = request.getParameter( PARAMETER_FORM );
 
@@ -204,5 +219,14 @@ public class AppointmentFormPortletJspBean extends AbstractPortletJspBean
 
         // displays the page with the updated portlet
         return getPageUrl( portlet.getPageId( ) );
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    protected String getPortletTypeId( )
+    {
+        return AppointmentFormPortletHome.getInstance( ).getPortletTypeId( );
     }
 }

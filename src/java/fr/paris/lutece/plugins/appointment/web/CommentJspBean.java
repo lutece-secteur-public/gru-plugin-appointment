@@ -37,8 +37,10 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -49,16 +51,17 @@ import org.apache.commons.lang3.math.NumberUtils;
 import fr.paris.lutece.api.user.User;
 import fr.paris.lutece.plugins.appointment.business.comment.Comment;
 import fr.paris.lutece.plugins.appointment.business.comment.CommentHome;
+import fr.paris.lutece.plugins.appointment.business.form.Form;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
 import fr.paris.lutece.plugins.appointment.service.CommentService;
-import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
+import fr.paris.lutece.plugins.appointment.service.FormService;
 import fr.paris.lutece.plugins.appointment.web.dto.CommentDTO;
 import fr.paris.lutece.portal.service.admin.AccessDeniedException;
 import fr.paris.lutece.portal.service.util.AppPathService;
+import fr.paris.lutece.portal.service.workgroup.AdminWorkgroupService;
 import fr.paris.lutece.portal.service.mailinglist.AdminMailingListService;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
-import fr.paris.lutece.portal.service.rbac.RBACService;
 import fr.paris.lutece.portal.service.template.AppTemplateService;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.Action;
@@ -165,7 +168,15 @@ public class CommentJspBean extends AbstractAppointmentFormAndSlotJspBean
     public String getManageComment( HttpServletRequest request )
     {
         _comment = null;
-        List<CommentDTO> listComments = CommentService.buildCommentDTO( CommentHome.getCommentsList( ) );
+        // only the comments of the forms of the workgroups of the user
+        User user = (User) getUser( );
+        Map<Integer, Boolean> mapAuthorizedForms = new HashMap<>( );
+        List<Comment> listAuthorizedComments = CommentHome.getCommentsList( ).stream( )
+                .filter( comment -> mapAuthorizedForms.computeIfAbsent( comment.getIdForm( ), nIdForm -> {
+                    Form form = FormService.findFormLightByPrimaryKey( nIdForm );
+                    return form == null || AdminWorkgroupService.isAuthorized( form, user );
+                } ) ).collect( Collectors.toList( ) );
+        List<CommentDTO> listComments = CommentService.buildCommentDTO( listAuthorizedComments );
         Map<String, Object> model = getPaginatedListModel( request, MARK_COMMENT_LIST, listComments, JSP_MANAGE_COMMENTS );
 
         return getPage( PROPERTY_PAGE_TITLE_MANAGE_COMMENTS, TEMPLATE_MANAGE_COMMENT, model );
@@ -183,13 +194,13 @@ public class CommentJspBean extends AbstractAppointmentFormAndSlotJspBean
     public String getViewAddComment( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
-        int nIdForm = Integer.parseInt( strIdForm );
-
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM,
-                (User) getUser( ) ) )
+        int nIdForm = NumberUtils.toInt( strIdForm, -1 );
+        if ( nIdForm < 0 )
         {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM );
+            return redirectView( request, VIEW_MANAGE_COMMENT );
         }
+        // the permission on the form and its workgroup
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM );
         _comment = new Comment( );
 
         _models.put( MARK_COMMENT, _comment );
@@ -220,11 +231,8 @@ public class CommentJspBean extends AbstractAppointmentFormAndSlotJspBean
         {
             return redirectView( request, VIEW_MANAGE_COMMENT );
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM );
-        }
+        // the permission on the form and its workgroup
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_ADD_COMMENT_FORM );
         _comment = new Comment( );
         _comment.setIdForm( nIdForm );
         _comment.setCreationDate( LocalDate.now( ) );
@@ -434,8 +442,13 @@ public class CommentJspBean extends AbstractAppointmentFormAndSlotJspBean
         {
             return null;
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, Integer.toString( comment.getIdForm( ) ),
-                AppointmentResourceIdService.PERMISSION_MODERATE_COMMENT_FORM, (User) getUser( ) )
+        Form form = FormService.findFormLightByPrimaryKey( comment.getIdForm( ) );
+        // the form of the comment must be in a workgroup of the user, whether the user moderates the comments or wrote this one
+        if ( form != null && !AdminWorkgroupService.isAuthorized( form, (User) getUser( ) ) )
+        {
+            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODERATE_COMMENT_FORM );
+        }
+        if ( !isAuthorizedForm( request, comment.getIdForm( ), AppointmentResourceIdService.PERMISSION_MODERATE_COMMENT_FORM )
                 && !StringUtils.equals( comment.getCreatorUserName( ), getUser( ).getAccessCode( ) ) )
         {
             throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODERATE_COMMENT_FORM );
