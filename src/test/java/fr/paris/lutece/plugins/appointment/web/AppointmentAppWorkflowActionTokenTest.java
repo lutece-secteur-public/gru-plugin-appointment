@@ -132,30 +132,22 @@ public class AppointmentAppWorkflowActionTokenTest extends LuteceTestCase
     }
 
     /**
-     * An action without task form is confirmed by a site message whose form posts a valid token of the action
+     * An unknown reference: the page of the reference error, never the confirmation of the action (the confirmation of an action offered
+     * to the owner of the appointment, with its token, is tested by AppointmentAppFrontAccessTest)
      *
      * @throws Exception
      *             if the action fails
      */
     @Test
-    public void testConfirmationOfAnActionWithoutTaskFormCarriesAToken( ) throws Exception
+    public void testActionFormOfAnUnknownReferenceIsNotConfirmed( ) throws Exception
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
         LocalVariables.setLocal( null, request, new MockHttpServletResponse( ) );
         request.addParameter( PARAMETER_ID_ACTION, UNKNOWN_ACTION );
         request.addParameter( PARAMETER_REF_APPOINTMENT, UNKNOWN_REFERENCE );
 
-        assertThrows( SiteMessageException.class, ( ) -> app( ).getWorkflowActionForm( request ) );
-        SiteMessage message = SiteMessageService.getMessage( request );
-        assertNotNull( message );
-        assertTrue( message.getUrl( ).contains( "action=" + ACTION_DO_PROCESS_WORKFLOW_ACTION ), message.getUrl( ) );
-        String strToken = message.getRequestParameters( ).get( SecurityTokenService.PARAMETER_TOKEN );
-        assertNotNull( strToken );
-
-        // the confirmation posts this token: the action accepts it
-        request.setMethod( "POST" );
-        request.addParameter( SecurityTokenService.PARAMETER_TOKEN, strToken );
-        assertNotNull( app( ).doProcessWorkflowAction( request ) );
+        assertNotNull( app( ).getWorkflowActionForm( request ) );
+        assertNull( SiteMessageService.getMessage( request ) );
     }
 
     /**

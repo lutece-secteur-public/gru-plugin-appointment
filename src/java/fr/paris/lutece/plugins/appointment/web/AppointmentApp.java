@@ -354,10 +354,14 @@ public class AppointmentApp extends MVCApplication
      * @param request
      * @return the Xpage
      * @throws AccessDeniedException
+     * @throws UserNotSignedException
+     *             if the form requires an authentication and the user is not signed in
+     * @throws SiteMessageException
+     *             if the user has not the role of the form
      */
     @SuppressWarnings( "unchecked" )
     @View( VIEW_APPOINTMENT_CALENDAR )
-    public synchronized XPage getViewAppointmentCalendar( HttpServletRequest request ) throws AccessDeniedException
+    public synchronized XPage getViewAppointmentCalendar( HttpServletRequest request ) throws AccessDeniedException, UserNotSignedException, SiteMessageException
     {
         Locale locale = getLocale( request );
         _nNbPlacesToTake = 0;
@@ -380,6 +384,8 @@ public class AppointmentApp extends MVCApplication
             // The list of the forms in this request: its message would not survive a redirect
             return getFormList( request );
         }
+        // The slots of a form are shown under the same authentication and role as the form itself
+        checkMyLuteceAuthentication( _appointmentForm, request );
         _strNbPlacesToTakeLength = String.valueOf(_appointmentForm.getNbConsecutiveSlots());
         boolean bError = false;
         if ( !_appointmentForm.getIsActive( ) )
@@ -1838,15 +1844,16 @@ public class AppointmentApp extends MVCApplication
         if ( StringUtils.isNotEmpty( strIdAction ) && StringUtils.isNumeric( strIdAction ) && StringUtils.isNotEmpty( refAppointment ) )
         {
             int nIdAction = Integer.parseInt( strIdAction );
+            AppointmentDTO appointment = AppointmentService.buildAppointmentDTOFromRefAppointment( refAppointment );
+            // Check if an appointment Object was found and built with the given reference
+            if ( appointment == null )
+            {
+                // When the appointment Object doesn't exist, we display an error message to the user
+                return getXPage( TEMPLATE_ERROR_APPOINTMENT_REFERENCE, getLocale( request ), (Map<String, Object>) null );
+            }
+            checkFrontWorkflowAction( appointment, appointment.getIdForm( ), nIdAction, request );
             if ( _workflowService.isDisplayTasksForm( nIdAction, getLocale( request ) ) )
             {
-                AppointmentDTO appointment = AppointmentService.buildAppointmentDTOFromRefAppointment( refAppointment );
-                // Check if an appointment Object was found and built with the given reference
-                if( appointment == null )
-                {
-                	// When the appointment Object doesn't exist, we display an error message to the user
-                	return getXPage( TEMPLATE_ERROR_APPOINTMENT_REFERENCE, getLocale( request ), (Map<String, Object>) null );
-                }
                 List<ITask> listActionTasks = _taskService.isResolvable( )
                         ? _taskService.get( ).getListTaskByIdAction( nIdAction, getLocale( request ) )
                         : Collections.emptyList( );
@@ -1919,6 +1926,7 @@ public class AppointmentApp extends MVCApplication
 
             List<AppointmentSlot> listApptSlot = appointment.getListAppointmentSlot( );
             Slot slot = SlotService.findSlotById( listApptSlot.get( 0 ).getIdSlot( ) );
+            checkFrontWorkflowAction( appointment, slot.getIdForm( ), nIdAction, request );
 
             if ( request.getParameter( PARAMETER_BACK ) == null )
             {
@@ -2155,7 +2163,65 @@ public class AppointmentApp extends MVCApplication
                 // Authentication is required to access to the portal
                 throw new UserNotSignedException( );
             }
+            if ( form.getActiveAuthentication( ) && StringUtils.isNotEmpty( form.getRole( ) ) && !Form.ROLE_NONE.equals( form.getRole( ) )
+                    && !securityService.isUserInRole( request, form.getRole( ) ) )
+            {
+                // The role of the form is required whatever the kind of authentication
+                SiteMessageService.setMessage( request, MESSAGE_PAGE_ACCESS_DENIED, SiteMessage.TYPE_STOP );
+            }
         }
+    }
+
+    /**
+     * Check that a workflow action may be run from the front office on an appointment: the visitor is the signed-in owner of the
+     * appointment, the form of the appointment has a workflow, the action is one of the actions this workflow offers to the visitor in
+     * the current state of the appointment (the list of the "My appointments" page) and it can be processed now
+     *
+     * @param appointment
+     *            the appointment
+     * @param nIdForm
+     *            the id of the form of the appointment
+     * @param nIdAction
+     *            the id of the workflow action
+     * @param request
+     *            the request
+     * @throws SiteMessageException
+     *             the access denied message, when the action is not allowed
+     */
+    private void checkFrontWorkflowAction( Appointment appointment, int nIdForm, int nIdAction, HttpServletRequest request ) throws SiteMessageException
+    {
+        if ( !isFrontWorkflowActionAllowed( appointment, nIdForm, nIdAction, request ) )
+        {
+            AppLogService.info( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
+            SiteMessageService.setMessage( request, MESSAGE_PAGE_ACCESS_DENIED, SiteMessage.TYPE_STOP );
+        }
+    }
+
+    private boolean isFrontWorkflowActionAllowed( Appointment appointment, int nIdForm, int nIdAction, HttpServletRequest request )
+    {
+        LuteceUser luteceUser = SecurityService.getInstance( ).getRegisteredUser( request );
+        if ( luteceUser == null || !_workflowService.isAvailable( ) )
+        {
+            return false;
+        }
+        fr.paris.lutece.plugins.appointment.business.user.User user = UserService.findUserById( appointment.getIdUser( ) );
+        if ( user == null || StringUtils.isEmpty( user.getGuid( ) ) || !user.getGuid( ).equals( luteceUser.getName( ) ) )
+        {
+            return false;
+        }
+        Form form = FormService.findFormLightByPrimaryKey( nIdForm );
+        if ( form == null || form.getIdWorkflow( ) <= 0 )
+        {
+            return false;
+        }
+        Collection<fr.paris.lutece.plugins.workflowcore.business.action.Action> listActions = _workflowService
+                .getActions( appointment.getIdAppointment( ), Appointment.APPOINTMENT_RESOURCE_TYPE, form.getIdWorkflow( ), luteceUser );
+        if ( listActions == null || listActions.stream( ).noneMatch( action -> action.getId( ) == nIdAction ) )
+        {
+            return false;
+        }
+        return _workflowService.canProcessAction( appointment.getIdAppointment( ), Appointment.APPOINTMENT_RESOURCE_TYPE, nIdAction, nIdForm, request,
+                false, luteceUser );
     }
 
     /**

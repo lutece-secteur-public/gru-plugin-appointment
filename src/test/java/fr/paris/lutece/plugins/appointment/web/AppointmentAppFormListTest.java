@@ -64,7 +64,7 @@ public class AppointmentAppFormListTest extends LuteceTestCase
      *             if the view is refused
      */
     @Test
-    public void testCalendarOfAnUnknownFormShowsTheListWithItsMessage( ) throws AccessDeniedException
+    public void testCalendarOfAnUnknownFormShowsTheListWithItsMessage( ) throws Exception
     {
         assertListWithMessage( "999999" );
     }
@@ -76,12 +76,12 @@ public class AppointmentAppFormListTest extends LuteceTestCase
      *             if the view is refused
      */
     @Test
-    public void testCalendarOfAnInvalidIdShowsTheListWithItsMessage( ) throws AccessDeniedException
+    public void testCalendarOfAnInvalidIdShowsTheListWithItsMessage( ) throws Exception
     {
         assertListWithMessage( "abc" );
     }
 
-    private static void assertListWithMessage( String strIdForm ) throws AccessDeniedException
+    private static void assertListWithMessage( String strIdForm ) throws Exception
     {
         MockHttpServletRequest request = new MockHttpServletRequest( );
         LocalVariables.setLocal( null, request, new MockHttpServletResponse( ) );
