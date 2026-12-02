@@ -345,7 +345,7 @@ public class AppointmentApp extends MVCApplication
     private AppointmentFormDTO _appointmentForm;
     private AppointmentDTO _notValidatedAppointment;
     private AppointmentDTO _validatedAppointment;
-    // The slots on which this session holds places: one appointment at a time, after a validated post of the booking form
+    // The slots on which this session holds places: one appointment at a time, from the display of its booking form
     private final Set<Integer> _setHeldSlots = new HashSet<>( );
 
     /**
@@ -794,7 +794,7 @@ public class AppointmentApp extends MVCApplication
 
             boolean bool = true;
             // Displayed again, back from the summary: the places this session still holds on the slots are its own, keep them
-            // (the slot would look full). The display itself never holds places: they are held once the form is posted and validated
+            // instead of holding them a second time (the slot would look full)
             int nHeldSeats = _notValidatedAppointment.getNbMaxPotentialBookedSeats( );
             boolean bSlotsHeld = nHeldSeats > 0 && listSlot.stream( ).allMatch(
                     s -> s.getIdSlot( ) != 0 && _setHeldSlots.contains( s.getIdSlot( ) ) && AppointmentUtilities.isSlotHeldInSession( request, s.getIdSlot( ) ) );
@@ -849,6 +849,15 @@ public class AppointmentApp extends MVCApplication
             if ( bSlotsHeld )
             {
                 _notValidatedAppointment.setNbMaxPotentialBookedSeats( nHeldSeats );
+            }
+            else if ( AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ),
+                    _setHeldSlots, true ) == AppointmentUtilities.HoldResult.FULL )
+            {
+                // The places are held for this session while the form is filled in (one appointment at a time per session and per
+                // signed-in user); they have just been taken by another one
+                _notValidatedAppointment = null;
+                addError( ERROR_MESSAGE_SLOT_FULL, getLocale( request ) );
+                return redirect( request, VIEW_APPOINTMENT_CALENDAR, PARAMETER_ID_FORM, nIdForm, PARAMETER_NB_PLACE_TO_TAKE, _nNbPlacesToTake );
             }
             if ( _notValidatedAppointment.getNbMaxPotentialBookedSeats( ) == 0 )
             {
@@ -1023,9 +1032,11 @@ public class AppointmentApp extends MVCApplication
             additionalParameters.put( PARAMETER_IS_MODIFICATION, String.valueOf( Boolean.TRUE ) );
             return redirect( request, VIEW_APPOINTMENT_FORM, additionalParameters );
         }
-        // The places are held for this session only now, after a validated post of the form, never on its display. A multi-slot
-        // appointment (nbPlacesToTake) books one place on each of its consecutive slots: its number is the number of slots
-        if ( !AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ), _setHeldSlots )
+        // The places held since the display of the form are kept; when they are no longer held (timer over, or not held because of the cap
+        // of the client address) they are held now, if the slots still have them. A multi-slot appointment (nbPlacesToTake) books one place
+        // on each of its consecutive slots: its number is the number of slots
+        if ( AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ), _setHeldSlots,
+                false ) != AppointmentUtilities.HoldResult.HELD
                 || ( _nNbPlacesToTake == 0 && nbBookedSeats > _notValidatedAppointment.getNbMaxPotentialBookedSeats( )
                         && !_notValidatedAppointment.getOverbookingAllowed( ) ) )
         {

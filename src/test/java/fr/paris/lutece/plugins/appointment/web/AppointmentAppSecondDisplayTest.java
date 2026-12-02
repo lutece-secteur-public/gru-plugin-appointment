@@ -46,6 +46,7 @@ import org.junit.jupiter.api.Test;
 
 import fr.paris.lutece.plugins.appointment.business.SlotTest;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
+import fr.paris.lutece.plugins.appointment.service.AppointmentUtilities;
 import fr.paris.lutece.plugins.appointment.service.FormService;
 import fr.paris.lutece.plugins.appointment.service.FormServiceTest;
 import fr.paris.lutece.plugins.appointment.service.SlotService;
@@ -75,8 +76,7 @@ public class AppointmentAppSecondDisplayTest extends LuteceTestCase
     }
 
     /**
-     * The place offered by the first display is offered again by the second one; no display holds it (it is held by the validated post of
-     * the form)
+     * The place held by the first display is offered again by the second one, without holding it a second time
      *
      * @throws Exception
      *             if the form cannot be displayed
@@ -98,14 +98,24 @@ public class AppointmentAppSecondDisplayTest extends LuteceTestCase
 
         instance.getViewAppointmentForm( request );
         assertEquals( "places offered by the first display", 1, getNotValidatedAppointment( instance ).getNbMaxPotentialBookedSeats( ) );
-        assertEquals( 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertEquals( "held by the first display", 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
         // "Modify" on the summary: the same session asks the form of the same slot again
         instance.getViewAppointmentForm( request );
         AppointmentDTO appointment = getNotValidatedAppointment( instance );
         assertTrue( "the second display must not go back to the calendar", appointment != null );
         assertEquals( "places offered by the second display", 1, appointment.getNbMaxPotentialBookedSeats( ) );
-        assertEquals( 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertEquals( "not held a second time", 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        AppointmentUtilities.releaseSlotsHeldInSession( request, getHeldSlots( instance ) );
+        assertEquals( "given back", 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+    }
+
+    @SuppressWarnings( "unchecked" )
+    private static java.util.Set<Integer> getHeldSlots( AppointmentApp instance ) throws ReflectiveOperationException
+    {
+        Field field = AppointmentApp.class.getDeclaredField( "_setHeldSlots" );
+        field.setAccessible( true );
+        return (java.util.Set<Integer>) field.get( ( (WeldClientProxy) instance ).getMetadata( ).getContextualInstance( ) );
     }
 
     private static AppointmentDTO getNotValidatedAppointment( AppointmentApp instance ) throws ReflectiveOperationException

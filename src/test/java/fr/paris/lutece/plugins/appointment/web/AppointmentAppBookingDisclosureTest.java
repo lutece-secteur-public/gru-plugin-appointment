@@ -72,7 +72,7 @@ import fr.paris.lutece.test.mocks.MockHttpServletResponse;
 import jakarta.enterprise.inject.spi.CDI;
 
 /**
- * Front office booking: the places of a slot are held only for a validated post of the form, the error of the limit of a category does
+ * Front office booking: the places of a slot are held from the display of the form, once per session, the error of the limit of a category does
  * not list the appointments of the e-mail typed, the cancellation page does not show the answers of the back office
  */
 public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
@@ -101,13 +101,13 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
     // ------------------------------------------------------------------ A01-2
 
     /**
-     * Displaying the booking form holds no place (only the post of the validated form does, once per session)
+     * Displaying the booking form holds the place for the session while the form is filled in; displaying it again does not hold it twice
      *
      * @throws Exception
      *             if the form cannot be displayed
      */
     @Test
-    public void testDisplayOfTheFormHoldsNoPlace( ) throws Exception
+    public void testDisplayOfTheFormHoldsThePlaceOnce( ) throws Exception
     {
         int nIdForm = createForm( );
         LocalDateTime start = nextTuesdayAt( 10 );
@@ -116,14 +116,14 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
         MockHttpServletRequest request = formRequest( nIdForm, start );
         app( ).getViewAppointmentForm( request );
         assertEquals( "places offered by the display", 1, getNotValidatedAppointment( ).getNbMaxPotentialBookedSeats( ) );
-        assertEquals( "the display holds no place", 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertEquals( "the display holds the place", 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
-        // the form displayed again: the place is still offered, still not held
+        // the form displayed again in the same session: the place is still offered, held once only
         app( ).getViewAppointmentForm( request );
         assertEquals( 1, getNotValidatedAppointment( ).getNbMaxPotentialBookedSeats( ) );
-        assertEquals( 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
-        // the validated post holds the places (doValidateForm needs a Bean Validation provider, absent from the unit tests): see
-        // testASessionHoldsOneAppointmentAtATime and the e2e spec fix-sec-booking
+        assertEquals( 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        AppointmentUtilities.releaseSlotsHeldInSession( request, getHeldSlots( ) );
+        assertEquals( "given back", 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
     }
 
     /**
@@ -143,15 +143,15 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
 
         AppointmentDTO appointmentA = new AppointmentDTO( );
         appointmentA.addSlot( SlotService.findSlotById( slotA.getIdSlot( ) ) );
-        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentA, 1, setHeldSlots ) );
+        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentA, 1, setHeldSlots, false ) == AppointmentUtilities.HoldResult.HELD );
         assertEquals( 1, SlotService.findSlotById( slotA.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
-        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentA, 1, setHeldSlots ) );
+        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentA, 1, setHeldSlots, false ) == AppointmentUtilities.HoldResult.HELD );
         assertEquals( "posted again: not held twice", 1, SlotService.findSlotById( slotA.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
         AppointmentDTO appointmentB = new AppointmentDTO( );
         appointmentB.addSlot( SlotService.findSlotById( slotB.getIdSlot( ) ) );
-        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentB, 1, setHeldSlots ) );
+        assertTrue( AppointmentUtilities.holdSlotsInSession( request, appointmentB, 1, setHeldSlots, false ) == AppointmentUtilities.HoldResult.HELD );
         assertEquals( "the first slot is given back", 2, SlotService.findSlotById( slotA.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
         assertEquals( 1, SlotService.findSlotById( slotB.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 
@@ -283,5 +283,11 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
     private static AppointmentDTO getNotValidatedAppointment( ) throws ReflectiveOperationException
     {
         return (AppointmentDTO) getAppField( "_notValidatedAppointment" );
+    }
+
+    @SuppressWarnings( "unchecked" )
+    private static Set<Integer> getHeldSlots( ) throws ReflectiveOperationException
+    {
+        return (Set<Integer>) getAppField( "_setHeldSlots" );
     }
 }

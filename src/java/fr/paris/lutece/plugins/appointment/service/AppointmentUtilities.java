@@ -73,6 +73,7 @@ import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.business.user.User;
 import fr.paris.lutece.plugins.appointment.service.entrytype.EntryTypeImage;
 import fr.paris.lutece.plugins.appointment.service.lock.SlotEditTask;
+import fr.paris.lutece.plugins.appointment.service.lock.SlotHoldRegistry;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFilterDTO;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
@@ -89,9 +90,12 @@ import fr.paris.lutece.plugins.genericattributes.util.GenericAttributesUtils;
 import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
+import fr.paris.lutece.portal.service.security.LuteceUser;
+import fr.paris.lutece.portal.service.security.SecurityService;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.util.beanvalidation.BeanValidationUtil;
+import fr.paris.lutece.util.http.SecurityUtil;
 
 /**
  * Utility class for Appointment Mutualize methods between MVCApplication and MVCAdminJspBean
@@ -119,6 +123,7 @@ public final class AppointmentUtilities
     private static final String SESSION_TASK_TIMER_PLACES_SUFFIX = ".places";
 
     public static final String PROPERTY_DEFAULT_EXPIRED_TIME_EDIT_APPOINTMENT = "appointment.edit.expired.time";
+    public static final String PROPERTY_HOLD_MAX_PLACES_PER_IP = "appointment.slot.hold.maxPlacesPerIp";
 
     public static final int THIRTY_MINUTES = 30;
     // We don't need to instantiate an ScheduledExecutorService with the removeOnCancel=true because we are using non-periodic and short time tasks.
@@ -770,9 +775,25 @@ public final class AppointmentUtilities
     }
 
     /**
-     * Hold the places of the slots of an appointment for this session, once its booking form has been posted and validated. The session
-     * holds places on one appointment only: the places it still holds on other slots are given back first. When the slots are already
-     * held by this session (form posted again), nothing changes
+     * Result of an attempt to hold the places of the slots of an appointment
+     */
+    public enum HoldResult
+    {
+        /** The places are held for the session until the end of the timer */
+        HELD,
+        /** Nothing is held (cap of the places held from the client address reached): the places offered are computed only */
+        NOT_HELD,
+        /** A slot has no more place: nothing is held */
+        FULL
+    }
+
+    /**
+     * Hold the places of the slots of an appointment for this session: on the display of its booking form, and again on its validated post
+     * when they are no longer held (timer over, or not held on the display). The session holds places on one appointment only: the places
+     * it still holds on other slots are given back first, and so are the places the signed-in user holds from other sessions. When the
+     * slots are already held by this session, nothing changes. For an anonymous visitor, the places held from the client address may be
+     * capped (property {@value #PROPERTY_HOLD_MAX_PLACES_PER_IP}, 0 = no cap, the default): over the cap, nothing is held and the places
+     * are checked on the validated post of the form.
      *
      * @param request
      *            the request
@@ -782,33 +803,83 @@ public final class AppointmentUtilities
      *            the max people per appointment
      * @param setHeldSlots
      *            the ids of the slots held by this session, updated
-     * @return true if the places are held, false if a slot has no more place (nothing is held then)
+     * @param bApplyIpCap
+     *            true to apply the cap of the places held from the client address (display of the form), false otherwise (validated post)
+     * @return the result
      */
-    public static boolean holdSlotsInSession( HttpServletRequest request, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment, Set<Integer> setHeldSlots )
+    public static HoldResult holdSlotsInSession( HttpServletRequest request, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment,
+            Set<Integer> setHeldSlots, boolean bApplyIpCap )
+    {
+        LuteceUser user = SecurityService.isAuthenticationEnable( ) ? SecurityService.getInstance( ).getRegisteredUser( request ) : null;
+        int nMaxPlacesPerIp = bApplyIpCap ? AppPropertiesService.getPropertyInt( PROPERTY_HOLD_MAX_PLACES_PER_IP, 0 ) : 0;
+        return holdSlotsInSession( request, appointmentDTO, maxPeoplePerAppointment, setHeldSlots, ( user != null ) ? user.getName( ) : null,
+                SecurityUtil.getRealIp( request ), nMaxPlacesPerIp );
+    }
+
+    /**
+     * Hold the places of the slots of an appointment for this session, see
+     * {@link #holdSlotsInSession(HttpServletRequest, AppointmentDTO, int, Set, boolean)}
+     *
+     * @param request
+     *            the request
+     * @param appointmentDTO
+     *            the appointment
+     * @param maxPeoplePerAppointment
+     *            the max people per appointment
+     * @param setHeldSlots
+     *            the ids of the slots held by this session, updated
+     * @param strUser
+     *            the name of the signed-in user, null for an anonymous visitor
+     * @param strIp
+     *            the address of the client
+     * @param nMaxPlacesPerIp
+     *            the cap of the places held by the anonymous visitors of the address, 0 for no cap
+     * @return the result
+     */
+    static HoldResult holdSlotsInSession( HttpServletRequest request, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment,
+            Set<Integer> setHeldSlots, String strUser, String strIp, int nMaxPlacesPerIp )
     {
         List<Slot> listSlot = appointmentDTO.getSlot( );
         if ( CollectionUtils.isEmpty( listSlot ) )
         {
-            return false;
+            return HoldResult.FULL;
         }
         if ( listSlot.stream( ).allMatch( slot -> setHeldSlots.contains( slot.getIdSlot( ) ) && isSlotHeldInSession( request, slot.getIdSlot( ) ) )
                 && setHeldSlots.size( ) == listSlot.size( ) )
         {
-            return appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0;
+            return ( appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0 ) ? HoldResult.HELD : HoldResult.FULL;
         }
         releaseSlotsHeldInSession( request, setHeldSlots );
+        // A signed-in user holds places on one appointment at a time, whatever the number of their sessions
+        SlotHoldRegistry.releaseUser( strUser );
         appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
         for ( Slot slot : listSlot )
         {
-            if ( putTimerInSession( request, slot.getIdSlot( ), appointmentDTO, maxPeoplePerAppointment ) == null )
+            ScheduledFuture<Slot> timer = putTimerInSession( request, slot.getIdSlot( ), appointmentDTO, maxPeoplePerAppointment );
+            if ( timer == null )
             {
                 releaseSlotsHeldInSession( request, setHeldSlots );
                 appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
-                return false;
+                return HoldResult.FULL;
             }
             setHeldSlots.add( slot.getIdSlot( ) );
+            Object places = request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ) + SESSION_TASK_TIMER_PLACES_SUFFIX );
+            SlotHoldRegistry.register( timer, strUser, strIp, slot.getIdSlot( ), ( places instanceof Integer ) ? (Integer) places : 0 );
         }
-        return appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0;
+        if ( strUser == null && nMaxPlacesPerIp > 0 && SlotHoldRegistry.countPlacesHeldByAnonymousIp( strIp ) > nMaxPlacesPerIp )
+        {
+            // Over the cap of the client address: give the places back, only compute the places offered
+            releaseSlotsHeldInSession( request, setHeldSlots );
+            appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+            for ( Slot slot : listSlot )
+            {
+                computeOfferedSeats( SlotService.findSlotById( slot.getIdSlot( ) ), appointmentDTO, maxPeoplePerAppointment );
+            }
+            AppLogService.debug( "Places of the slots of the form {} not held: cap of the places held from the client address reached",
+                    appointmentDTO.getIdForm( ) );
+            return HoldResult.NOT_HELD;
+        }
+        return ( appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0 ) ? HoldResult.HELD : HoldResult.FULL;
     }
 
     /**
@@ -827,6 +898,7 @@ public final class AppointmentUtilities
             ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot );
             Object places = request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
             // cancel returns false when the timer has already given the places back
+            SlotHoldRegistry.unregister( task );
             if ( task != null && task.cancel( false ) && places instanceof Integer )
             {
                 SlotSafeService.incrementPotentialRemainingPlaces( new SlotEditTask( nIdSlot, (Integer) places ) );
