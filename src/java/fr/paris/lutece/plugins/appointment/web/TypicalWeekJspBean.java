@@ -215,7 +215,11 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         if ( StringUtils.isNotEmpty( strIdReservationRule ) )
         {
             nIdReservationRule = Integer.parseInt( strIdReservationRule );
-            checkRuleOfForm( nIdReservationRule, nIdForm );
+            // 0 is no rule (the screen of a new typical week, shown again after a refused creation): only an existing rule is checked
+            if ( nIdReservationRule != 0 )
+            {
+                checkRuleOfForm( nIdReservationRule, nIdForm );
+            }
         }
         LocalDate dateOfApply = LocalDate.now( );
         ReservationRule reservationRule;

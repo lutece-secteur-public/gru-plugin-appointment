@@ -174,6 +174,22 @@ public class AppointmentSlotAccessTest extends AbstractBackOfficeAccessTest
     }
 
     /**
+     * The screen of a new typical week (rule 0), where a refused creation goes back, is still shown for the checked form
+     */
+    @Test
+    public void testNewTypicalWeekScreenOfTheForm( ) throws Exception
+    {
+        int nIdForm = createForm( "Allowed form", null );
+        grant( nIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
+        MockHttpServletRequest request = request( ROLE );
+        request.addParameter( PARAMETER_ID_FORM, String.valueOf( nIdForm ) );
+        request.addParameter( PARAMETER_ID_RULE, "0" );
+        TypicalWeekJspBean instance = bean( TypicalWeekJspBean.class, request );
+
+        assertAllowed( ( ) -> instance.getViewManageTypicalWeek( request ) );
+    }
+
+    /**
      * The typical week of a form of another workgroup is refused, even with every permission
      */
     @Test
