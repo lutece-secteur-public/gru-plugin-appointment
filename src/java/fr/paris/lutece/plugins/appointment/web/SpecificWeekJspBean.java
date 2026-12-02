@@ -202,11 +202,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             return redirect( request, AppointmentFormJspBean.getURLManageAppointmentForms( request ) );
         }
         int nIdForm = Integer.parseInt( strIdForm );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         Form form = FormService.findFormLightByPrimaryKey( nIdForm );
         if ( form == null )
         {
@@ -289,11 +285,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         if ( _slot == null )
         {
             int nIdSlot = Integer.parseInt( request.getParameter( PARAMETER_ID_SLOT ) );
@@ -313,6 +305,12 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             {
                 _slot = SlotService.findSlotById( nIdSlot );
             }
+        }
+        if ( _slot != null && _slot.getIdSlot( ) != 0 && _slot.getIdForm( ) != nIdForm )
+        {
+            // a slot of another form (by id, or left in session by the page of another form)
+            _slot = null;
+            throw new AccessDeniedException( "Slot is not a slot of the form " + nIdForm );
         }
         if ( _slot == null || ReservationRuleService.findReservationRuleByIdFormAndClosestToDateOfApply( nIdForm, _slot.getDate( ) ) == null )
         {
@@ -344,11 +342,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         boolean bEndingTimeHasChanged = false;
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         boolean bShiftSlot = Boolean.parseBoolean( request.getParameter( PARAMETER_SHIFT_SLOT ) );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         int nIdSlot = Integer.parseInt( strIdSlot );
         Lock lock = SlotSafeService.getLockOnSlot( nIdSlot );
         lock.lock( );
@@ -357,6 +351,12 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             if ( nIdSlot != 0 )
             {
                 _slot = SlotService.findSlotById( nIdSlot );
+            }
+            // the slot written must be a slot of the checked form (by id, or built for it by the page)
+            if ( _slot == null || _slot.getIdForm( ) != Integer.parseInt( strIdForm ) )
+            {
+                _slot = null;
+                throw new AccessDeniedException( "Slot " + nIdSlot + " is not a slot of the form " + strIdForm );
             }
 
             if ( bIsOpen != _slot.getIsOpen( ) )
@@ -452,11 +452,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         boolean bStateHasChanged = false;
         boolean bIsOpen = false;
         String strIsOpen = request.getParameter( PARAMETER_IS_OPEN );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         if ( strIsOpen == null || strIsOpen.equalsIgnoreCase( "true" ) || strIsOpen.equalsIgnoreCase( "false" ) )
         {
 
@@ -511,6 +507,20 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             listSlot = mapper.readValue( strJson, new TypeReference<List<Slot>>( )
             {
             } );
+            int nIdFormChecked = Integer.parseInt( strIdForm );
+            for ( Slot slt : listSlot )
+            {
+                // every slot posted is a slot of the checked form: an existing one must belong to it, a new one is created for it
+                if ( slt.getIdSlot( ) != 0 )
+                {
+                    Slot slotStored = SlotService.findSlotById( slt.getIdSlot( ) );
+                    if ( slotStored == null || slotStored.getIdForm( ) != nIdFormChecked )
+                    {
+                        throw new AccessDeniedException( "Slot " + slt.getIdSlot( ) + " is not a slot of the form " + nIdFormChecked );
+                    }
+                }
+                slt.setIdForm( nIdFormChecked );
+            }
             for ( Slot slt : listSlot )
             {
 

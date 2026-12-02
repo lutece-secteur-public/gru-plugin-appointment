@@ -33,6 +33,9 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import org.apache.commons.lang3.math.NumberUtils;
+import fr.paris.lutece.plugins.appointment.business.planning.WorkingDayHome;
+import fr.paris.lutece.plugins.appointment.business.planning.TimeSlotHome;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -207,15 +210,12 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
         String strIdReservationRule = request.getParameter( PARAMETER_ID_RULE );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         int nIdReservationRule = 0;
         if ( StringUtils.isNotEmpty( strIdReservationRule ) )
         {
             nIdReservationRule = Integer.parseInt( strIdReservationRule );
+            checkRuleOfForm( nIdReservationRule, nIdForm );
         }
         LocalDate dateOfApply = LocalDate.now( );
         ReservationRule reservationRule;
@@ -289,12 +289,10 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         populate( _appointmentForm, request );
+        // the rule is created for the checked form, whatever the spelling of its identifier posted
+        _appointmentForm.setIdForm( nIdForm );
         _appointmentForm.setCalendarTemplateId( 1 );
         if ( !validateBean( _appointmentForm, VALIDATION_ATTRIBUTES_PREFIX ) || !validateReservationRuleBean( request, VALIDATION_ATTRIBUTES_PREFIX )
                 || !checkConstraints( _appointmentForm ) )
@@ -320,17 +318,22 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     public String doModifyAdvancedParameters( HttpServletRequest request ) throws AccessDeniedException
     {
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, String.valueOf( _appointmentForm.getIdForm( ) ),
-                AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM, (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, String.valueOf( _appointmentForm.getIdForm( ) ), AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         // The advanced parameters as stored, to know whether the grid of time slots changes
         AppointmentFormDTO appointmentFormStored = FormService.buildAppointmentForm( _appointmentForm.getIdForm( ), _appointmentForm.getIdReservationRule( ) );
         // The advanced parameters do not post the activation of the form: populate would set it to false and skip the check of the weeks open in FO
         boolean bIsActive = _appointmentForm.getIsActive( );
+        int nIdFormChecked = _appointmentForm.getIdForm( );
+        int nIdRuleChecked = _appointmentForm.getIdReservationRule( );
+        if ( nIdRuleChecked != 0 )
+        {
+            checkRuleOfForm( nIdRuleChecked, nIdFormChecked );
+        }
         populate( _appointmentForm, request );
         _appointmentForm.setIsActive( bIsActive );
+        // the form and the rule written are the ones checked, whatever the identifiers posted (id_form, id_reservation_rule...)
+        _appointmentForm.setIdForm( nIdFormChecked );
+        _appointmentForm.setIdReservationRule( nIdRuleChecked );
         List<Slot> listSlotsImpacted = new ArrayList<>( );
         List<Slot> listSlotsImpactedWithAppointment = new ArrayList<>( );
 
@@ -471,14 +474,19 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     @Action( value = ACTION_MODIFY_GLOBAL_PARAM, securityTokenAction = SECURITY_TOKEN_ACTION )
     public String doModifyGlobalParameters( HttpServletRequest request ) throws AccessDeniedException
     {
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, String.valueOf( _appointmentForm.getIdForm( ) ),
-                AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM, (User) getUser( ) ) )
+        checkFormPermission( request, String.valueOf( _appointmentForm.getIdForm( ) ), AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
+        int nIdFormChecked = _appointmentForm.getIdForm( );
+        int nIdRuleChecked = _appointmentForm.getIdReservationRule( );
+        if ( nIdRuleChecked != 0 )
         {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
+            checkRuleOfForm( nIdRuleChecked, nIdFormChecked );
         }
         ReservationRule reservationRule = new ReservationRule( );
-        reservationRule.setIdReservationRule( _appointmentForm.getIdReservationRule( ) );
+        reservationRule.setIdReservationRule( nIdRuleChecked );
         populate( _appointmentForm, request );
+        // the form and the rule written are the ones checked, whatever the identifiers posted (id_form, id_reservation_rule...)
+        _appointmentForm.setIdForm( nIdFormChecked );
+        _appointmentForm.setIdReservationRule( nIdRuleChecked );
         ReservationRuleService.fillInReservationRule( reservationRule, _appointmentForm, _appointmentForm.getIdForm( ) );
 
         if ( !validateReservationRuleBean( _appointmentForm, VALIDATION_ATTRIBUTES_PREFIX ) || !checkMultiSlotFormTypeBookablePlaces( _appointmentForm )
@@ -526,6 +534,8 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         int nIdReservationRule = Integer.parseInt( request.getParameter( PARAMETER_ID_RULE ) );
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
+        checkRuleOfForm( nIdReservationRule, Integer.parseInt( strIdForm ) );
         List<WeekDefinition> listWeekDefinition = WeekDefinitionService.findByReservationRule( nIdReservationRule );
         if ( CollectionUtils.isNotEmpty( listWeekDefinition ) )
         {
@@ -533,11 +543,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             return redirect( request, AdminMessageService.getMessageUrl( request, MESSAGE_ERROR_RULE_ASSIGNED, AdminMessage.TYPE_STOP ) );
         }
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         if ( AppointmentUtilities.weekIsOpenInFO( _appointmentForm, listWeekDefinition, getLocale( ) ) )
         {
 
@@ -564,11 +570,8 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         int nIdForm = Integer.parseInt( strIdForm );
         int nIdReservationRule = Integer.parseInt( request.getParameter( PARAMETER_ID_RULE ) );
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
+        checkRuleOfForm( nIdReservationRule, nIdForm );
         ReservationRuleService.copyReservationRule( nIdReservationRule );
         return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
 
@@ -582,9 +585,12 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
      * @return the page
      */
     @View( value = VIEW_MODIFY_TIME_SLOT, securityTokenAction = SECURITY_TOKEN_ACTION )
-    public String getViewModifyTimeSlot( HttpServletRequest request )
+    public String getViewModifyTimeSlot( HttpServletRequest request ) throws AccessDeniedException
     {
+        String strIdForm = request.getParameter( PARAMETER_ID_FORM );
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         int nIdTimeSlot = Integer.parseInt( request.getParameter( PARAMETER_ID_TIME_SLOT ) );
+        checkTimeSlotOfForm( nIdTimeSlot, NumberUtils.toInt( request.getParameter( PARAMETER_ID_RULE ), -1 ), NumberUtils.toInt( strIdForm, -1 ) );
         if ( ( _timeSlot == null ) || ( nIdTimeSlot != _timeSlot.getIdTimeSlot( ) ) )
         {
             _timeSlot = TimeSlotService.findTimeSlotById( nIdTimeSlot );
@@ -611,13 +617,10 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         int nIdForm = Integer.parseInt( strIdForm );
         String strIdReservationRule = request.getParameter( PARAMETER_ID_RULE );
         int nIdReservationRule = Integer.parseInt( strIdReservationRule );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         String strIdTimeSlot = request.getParameter( PARAMETER_ID_TIME_SLOT );
         int nIdTimeSlot = Integer.parseInt( strIdTimeSlot );
+        checkTimeSlotOfForm( nIdTimeSlot, nIdReservationRule, nIdForm );
         TimeSlot oldTimeSlot = TimeSlotService.findTimeSlotById( nIdTimeSlot );
 
         if ( _timeSlot == null || nIdTimeSlot != _timeSlot.getIdTimeSlot( ) )
@@ -745,11 +748,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         int nIdReservationRule = Integer.parseInt( strIdReservationRule );
         int nVarMaxCapacity = 0;
         int nMaxCapacity = -1;
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         String strJson = request.getParameter( PARAMETER_TIME_SLOT_DATA );
         if ( strJson != null )
         {
@@ -827,6 +826,11 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             addError( ERROR_MESSAGE_WEEK_IS_OPEN_FO, getLocale( ) );
             return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
 
+        }
+        checkRuleOfForm( nIdReservationRule, nIdForm );
+        for ( TimeSlot time : listTimeSlotJson )
+        {
+            checkTimeSlotOfForm( time.getIdTimeSlot( ), nIdReservationRule, nIdForm );
         }
         for ( TimeSlot time : listTimeSlotJson )
         {
@@ -1113,5 +1117,49 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         slot.setIsSpecific( false );
 
         return slot;
+    }
+
+    /**
+     * Checks that a reservation rule belongs to the form whose permissions were checked
+     *
+     * @param nIdReservationRule
+     *            the rule id, as posted
+     * @param nIdForm
+     *            the form checked
+     * @throws AccessDeniedException
+     *             if the rule does not exist or belongs to another form
+     */
+    static void checkRuleOfForm( int nIdReservationRule, int nIdForm ) throws AccessDeniedException
+    {
+        ReservationRule rule = ReservationRuleHome.findByPrimaryKey( nIdReservationRule );
+
+        if ( rule == null || rule.getIdForm( ) != nIdForm )
+        {
+            throw new AccessDeniedException( "Reservation rule " + nIdReservationRule + " is not a rule of the form " + nIdForm );
+        }
+    }
+
+    /**
+     * Checks that a time slot of a typical week belongs to the given rule of the form whose permissions were checked
+     *
+     * @param nIdTimeSlot
+     *            the time slot id, as posted
+     * @param nIdReservationRule
+     *            the rule id, as posted
+     * @param nIdForm
+     *            the form checked
+     * @throws AccessDeniedException
+     *             if the time slot, its working day or its rule does not belong to the form
+     */
+    static void checkTimeSlotOfForm( int nIdTimeSlot, int nIdReservationRule, int nIdForm ) throws AccessDeniedException
+    {
+        checkRuleOfForm( nIdReservationRule, nIdForm );
+        TimeSlot timeSlot = TimeSlotHome.findByPrimaryKey( nIdTimeSlot );
+        WorkingDay workingDay = ( timeSlot != null ) ? WorkingDayHome.findByPrimaryKey( timeSlot.getIdWorkingDay( ) ) : null;
+
+        if ( workingDay == null || workingDay.getIdReservationRule( ) != nIdReservationRule )
+        {
+            throw new AccessDeniedException( "Time slot " + nIdTimeSlot + " is not a time slot of the rule " + nIdReservationRule );
+        }
     }
 }

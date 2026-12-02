@@ -160,11 +160,7 @@ public class AppointmentAnnualCalendarJspBean extends AbstractAppointmentFormAnd
     public String getViewManageAnnualCalendar( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
         AppointmentFormDTO form = buildAppointmentFormLight( nIdForm );
         String strStartYear = request.getParameter( PARAMETER_START_YEAR );
@@ -210,13 +206,11 @@ public class AppointmentAnnualCalendarJspBean extends AbstractAppointmentFormAnd
         List<WeekDefinition> listWeek = new ArrayList<>( );
         AppointmentFormDTO form = buildAppointmentFormLight( nIdForm );
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         WeekDefinition newWeek = new WeekDefinition( );
         populate( newWeek, request );
+        // the typical week applied must be a rule of the checked form
+        TypicalWeekJspBean.checkRuleOfForm( newWeek.getIdReservationRule( ), nIdForm );
 
         if ( !validateBean( newWeek, VALIDATION_ATTRIBUTES_PREFIX ) || !checkConstraints( newWeek ) )
         {
@@ -271,11 +265,7 @@ public class AppointmentAnnualCalendarJspBean extends AbstractAppointmentFormAnd
         AppointmentFormDTO form = buildAppointmentFormLight( nIdForm );
         List<Slot> listSlotsImpacted = new ArrayList<>( );
         List<WeekDefinition> listWeek = new ArrayList<>( );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
 
         WeekDefinition week = new WeekDefinition( );
         populate( week, request );
@@ -333,11 +323,7 @@ public class AppointmentAnnualCalendarJspBean extends AbstractAppointmentFormAnd
         List<WeekDefinition> listWeek = new ArrayList<>( );
         List<Slot> listSlotsImpacted = new ArrayList<>( );
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM,
-                (User) getUser( ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         WeekDefinition weekToDelete = WeekDefinitionService.findWeekDefinitionById( Integer.parseInt( strIdWeekDefinition ) );
         ReservationRule rule = ReservationRuleHome.findByPrimaryKey( weekToDelete.getIdReservationRule( ) );
         if ( rule.getIdForm( ) != nIdForm )
