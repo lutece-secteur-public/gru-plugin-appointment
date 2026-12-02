@@ -78,4 +78,15 @@ public interface IAppointmentResponseDAO
      */
     List<Integer> findListIdResponse( int nIdAppointment, Plugin plugin );
 
+
+    /**
+     * Find the appointment a response belongs to
+     *
+     * @param nIdResponse
+     *            the id of the response
+     * @param plugin
+     *            the plugin
+     * @return the id of the appointment, or 0 if the response belongs to no appointment
+     */
+    int findIdAppointmentByIdResponse( int nIdResponse, Plugin plugin );
 }

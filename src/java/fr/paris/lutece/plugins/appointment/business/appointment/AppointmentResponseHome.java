@@ -119,6 +119,18 @@ public final class AppointmentResponseHome
     }
 
     /**
+     * Find the appointment a response belongs to
+     *
+     * @param nIdResponse
+     *            the id of the response
+     * @return the id of the appointment, or 0 if the response belongs to no appointment
+     */
+    public static int findIdAppointmentByIdResponse( int nIdResponse )
+    {
+        return _dao.findIdAppointmentByIdResponse( nIdResponse, _plugin );
+    }
+
+    /**
      * Get the list of the response id of an appointment
      * 
      * @param nIdAppointment

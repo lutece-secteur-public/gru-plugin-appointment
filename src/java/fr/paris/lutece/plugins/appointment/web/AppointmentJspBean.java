@@ -61,6 +61,7 @@ import org.apache.commons.lang3.math.NumberUtils;
 
 import fr.paris.lutece.api.user.User;
 import fr.paris.lutece.plugins.appointment.business.appointment.Appointment;
+import fr.paris.lutece.plugins.appointment.business.appointment.AppointmentResponseHome;
 import fr.paris.lutece.plugins.appointment.business.appointment.AppointmentSlot;
 import fr.paris.lutece.plugins.appointment.business.form.Form;
 import fr.paris.lutece.plugins.appointment.business.message.FormMessage;
@@ -288,6 +289,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     private static final String MARK_USER_CREATOR = "userCreator";
     private static final String JSP_MANAGE_APPOINTMENTS = "jsp/admin/plugins/appointment/ManageAppointments.jsp";
     private static final String ERROR_MESSAGE_SLOT_FULL = "appointment.message.error.slotFull";
+    private static final String ERROR_MESSAGE_NB_PLACES_TO_TAKE = "appointment.message.error.nbPlacesToTake";
     private static final String ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME = "appointment.message.error.appointment.edit.expired.time";
     private static final String MARK_APPOINTMENT_DESK_ENABLED = "isDeskInstalled";
 
@@ -384,8 +386,14 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
 
         if ( StringUtils.isNotEmpty( strIdAppointment ) )
         {
-            // If we want to change the date of an appointment
-            AppointmentDTO appointmentDTO = AppointmentService.buildAppointmentDTOFromIdAppointment( Integer.parseInt( strIdAppointment ) );
+            // If we want to change the date of an appointment: it must be an appointment of the checked form, the agent
+            // must be allowed to see it, and it is never moved to another form
+            AppointmentDTO appointmentDTO = getAuthorizedAppointment( NumberUtils.toInt( strIdAppointment, -1 ),
+                    AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+            if ( appointmentDTO.getIdForm( ) != Integer.parseInt( strIdForm ) )
+            {
+                throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+            }
             if ( appointmentDTO.getIsCancelled( ) )
             {
                 addError( ERROR_MESSAGE_REPORT_APPOINTMENT, getLocale( ) );
@@ -461,7 +469,13 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             if ( appointmentForm.getIsMultislotAppointment( ) && ( ( _nNbPlacesToTake != 0 || isNewNbPlacesToTake ) && nbPlacesToTake != null ) )
             {
 
-                _nNbPlacesToTake = isNewNbPlacesToTake ? Integer.parseInt( nbPlacesToTake ) : _nNbPlacesToTake;
+                _nNbPlacesToTake = isNewNbPlacesToTake ? parseNbPlacesToTake( nbPlacesToTake, appointmentForm.getNbConsecutiveSlots( ) ) : _nNbPlacesToTake;
+                if ( _nNbPlacesToTake < 1 )
+                {
+                    // Out of 1..max consecutive slots of the form: one slot
+                    _nNbPlacesToTake = 1;
+                    addError( ERROR_MESSAGE_NB_PLACES_TO_TAKE, getLocale( ) );
+                }
                 listSlot = SlotService.buildListSlot( nIdForm, mapReservationRule, startingDateOfDisplay, endingDateOfDisplay, _nNbPlacesToTake,
                         appointmentForm.getBoOverbooking( ) && RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm,
                                 AppointmentResourceIdService.PERMISSION_OVERBOOKING_FORM, (User) getUser( ) ) );
@@ -615,8 +629,9 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                 _filter = new AppointmentFilterDTO( );
                 _filter.setIdForm( nIdForm );
             }
-            // Populate the filter
+            // Populate the filter: its form stays the checked one, whatever the request says (idForm, id_form...)
             populate( _filter, request );
+            _filter.setIdForm( nIdForm );
         }
         else
             if ( request.getParameter( PARAMETER_RESET ) != null || _filter == null || _filter.getIdForm( ) != nIdForm )
@@ -838,6 +853,22 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     }
 
     /**
+     * Read a number of consecutive slots to book: it must be between 1 and the maximum of the form
+     *
+     * @param strNbPlacesToTake
+     *            the value of the request
+     * @param nNbConsecutiveSlotsMax
+     *            the maximum number of consecutive slots of the form (at least 1)
+     * @return the number, or -1 if the value is not a number between 1 and the maximum
+     */
+    static int parseNbPlacesToTake( String strNbPlacesToTake, int nNbConsecutiveSlotsMax )
+    {
+        int nNbPlacesToTake = NumberUtils.toInt( StringUtils.trim( strNbPlacesToTake ), -1 );
+        int nMax = Math.max( 1, nNbConsecutiveSlotsMax );
+        return ( nNbPlacesToTake >= 1 && nNbPlacesToTake <= nMax ) ? nNbPlacesToTake : -1;
+    }
+
+    /**
      * View details of an appointment
      *
      * @param request
@@ -940,8 +971,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             return redirect( request, AppointmentFormJspBean.getURLManageAppointmentForms( request ) );
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT,
-                (User) getUser( ) ) )
+        if ( !isAuthorizedForm( Integer.parseInt( strIdForm ), AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT ) )
         {
             throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
         }
@@ -1013,8 +1043,14 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             if ( strNbPlacesToTake != null )
             {
-
-                _nNbPlacesToTake = Integer.parseInt( strNbPlacesToTake );
+                Form form = FormService.findFormLightByPrimaryKey( nIdForm );
+                _nNbPlacesToTake = parseNbPlacesToTake( strNbPlacesToTake, form.getNbConsecutiveSlots( ) );
+                if ( _nNbPlacesToTake < 1 )
+                {
+                    // Refused: the session keeps no value, the next booking starts again from one slot
+                    _nNbPlacesToTake = 0;
+                    return redirect( request, AdminMessageService.getMessageUrl( request, ERROR_MESSAGE_NB_PLACES_TO_TAKE, AdminMessage.TYPE_STOP ) );
+                }
             }
             int nNbConsecutiveSlot = ( _nNbPlacesToTake == 0 ) ? 1 : _nNbPlacesToTake;
             LocalDateTime startingDateTime = LocalDateTime.parse( request.getParameter( PARAMETER_STARTING_DATE_TIME ) );
@@ -1218,6 +1254,14 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             _notValidatedAppointment.setOverbookingAllowed( true );
         }
 
+        if ( _nNbPlacesToTake != 0 && parseNbPlacesToTake( Integer.toString( _nNbPlacesToTake ), _appointmentForm.getNbConsecutiveSlots( ) ) < 1 )
+        {
+            // A value out of 1..max consecutive slots of the form never reaches the booking
+            _nNbPlacesToTake = 0;
+            _notValidatedAppointment = null;
+            addError( ERROR_MESSAGE_NB_PLACES_TO_TAKE, getLocale( ) );
+            return redirect( request, VIEW_CALENDAR_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, nIdForm );
+        }
         int nbBookedSeats = _nNbPlacesToTake;
         if ( _nNbPlacesToTake == 0 )
         {
@@ -1288,7 +1332,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      *             If there is an error with the file service
      */
     @View( value = VIEW_CHANGE_DATE_APPOINTMENT, securityTokenAction = SECURITY_TOKEN_ACTION )
-    public synchronized String getViewChangeDateAppointment( HttpServletRequest request )
+    public synchronized String getViewChangeDateAppointment( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         if ( _validatedAppointment == null || !StringUtils.isNumeric( strIdForm ) )
@@ -1296,6 +1340,11 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             return redirect( request, AppointmentFormJspBean.getURLManageAppointmentForms( request ) );
         }
         int nIdForm = Integer.parseInt( strIdForm );
+        // The appointment of the session is moved inside its own form only, by an agent allowed on that form
+        if ( _validatedAppointment.getIdForm( ) != nIdForm || !isAuthorizedForm( nIdForm, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT ) )
+        {
+            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+        }
         LocalDateTime startingDateTime = LocalDateTime.parse( request.getParameter( PARAMETER_STARTING_DATE_TIME ) );
         LocalDateTime endingDateTime = LocalDateTime.parse( request.getParameter( PARAMETER_ENDING_DATE_TIME ) );
         LocalDateTime now = LocalDateTime.now( );
@@ -1450,10 +1499,21 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             overbookingAllowed = true;
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, Integer.toString( _appointmentForm.getIdForm( ) ),
-                AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT, (User) getUser( ) ) || !_appointmentForm.getIsActive( ) )
+        if ( !isAuthorizedForm( _appointmentForm.getIdForm( ), AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT ) || !_appointmentForm.getIsActive( )
+                || _validatedAppointment.getIdForm( ) != _appointmentForm.getIdForm( ) )
         {
             throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT );
+        }
+        if ( _validatedAppointment.getIdAppointment( ) != 0 )
+        {
+            // An existing appointment stays on its form: the one stored, not the one of the session
+            getAuthorizedAppointment( _validatedAppointment.getIdAppointment( ), AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+            Appointment appointmentDb = AppointmentService.findAppointmentById( _validatedAppointment.getIdAppointment( ) );
+            Slot slotDb = SlotService.findSlotById( appointmentDb.getListAppointmentSlot( ).get( 0 ).getIdSlot( ) );
+            if ( slotDb.getIdForm( ) != _appointmentForm.getIdForm( ) )
+            {
+                throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT );
+            }
         }
         int nIdAppointment;
         if ( _validatedAppointment.getIdAppointment( ) == 0 )
@@ -1549,7 +1609,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      * @return null once the download is sent, or the URL of the forms list when the file is not found
      */
     @View( VIEW_DOWNLOAD_FILE )
-    public synchronized String getDownloadFile( HttpServletRequest request )
+    public synchronized String getDownloadFile( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdResponse = request.getParameter( PARAMETER_ID_RESPONSE );
 
@@ -1559,6 +1619,13 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         }
 
         int nIdResponse = Integer.parseInt( strIdResponse );
+        // The file of an appointment answer: the agent must be allowed to see the appointments of its form
+        int nIdAppointment = AppointmentResponseHome.findIdAppointmentByIdResponse( nIdResponse );
+        if ( nIdAppointment == 0 )
+        {
+            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+        }
+        getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
         Response response = ResponseHome.findByPrimaryKey( nIdResponse );
         File file = ( response != null && response.getFile( ) != null ) ? _fileService.load( response.getFile( ).getFileKey( ), null ) : null;
 
@@ -1625,7 +1692,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      * @return The HTML content to display, or the next URL to redirect the user to
      */
     @View( value = VIEW_WORKFLOW_ACTION_FORM, securityTokenAction = SECURITY_TOKEN_ACTION )
-    public synchronized String getWorkflowActionForm( HttpServletRequest request )
+    public synchronized String getWorkflowActionForm( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdAction = request.getParameter( PARAMETER_ID_ACTION );
         String strIdAppointment = request.getParameter( PARAMETER_ID_APPOINTMENT );
@@ -1634,6 +1701,8 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             int nIdAction = Integer.parseInt( strIdAction );
             int nIdAppointment = Integer.parseInt( strIdAppointment );
+            // The action is run on an appointment of a form the agent is allowed on (RBAC and workgroup)
+            getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
             if ( _workflowService.isDisplayTasksForm( nIdAction, getLocale( ) ) && _taskService.isResolvable( ) )
             {
                 List<ITask> listActionTasks = _taskService.get( ).getListTaskByIdAction( nIdAction, getLocale( ) );
@@ -1675,7 +1744,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      * @return The next URL to redirect to
      */
     @Action( value = ACTION_DO_PROCESS_WORKFLOW_ACTION, securityTokenAction = SECURITY_TOKEN_ACTION )
-    public synchronized String doProcessWorkflowAction( HttpServletRequest request )
+    public synchronized String doProcessWorkflowAction( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdAction = request.getParameter( PARAMETER_ID_ACTION );
         String strIdAppointment = request.getParameter( PARAMETER_ID_APPOINTMENT );
@@ -1684,6 +1753,8 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             int nIdAction = Integer.parseInt( strIdAction );
             int nIdAppointment = Integer.parseInt( strIdAppointment );
+            // The action is run on an appointment of a form the agent is allowed on (RBAC and workgroup)
+            getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
             Appointment appointment = AppointmentService.findAppointmentById( nIdAppointment );
 
             List<AppointmentSlot> listApptSlot = appointment.getListAppointmentSlot( );
@@ -1773,8 +1844,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             Appointment appointment = AppointmentService.findAppointmentById( nIdAppointment );
             int idSlot = appointment.getListAppointmentSlot( ).get( 0 ).getIdSlot( );
             Slot slot = SlotService.findSlotById( idSlot );
-            if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, Integer.toString( slot.getIdForm( ) ),
-                    AppointmentResourceIdService.PERMISSION_CHANGE_APPOINTMENT_STATUS, (User) getUser( ) ) )
+            if ( !isAuthorizedForm( slot.getIdForm( ), AppointmentResourceIdService.PERMISSION_CHANGE_APPOINTMENT_STATUS ) )
             {
                 throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_CHANGE_APPOINTMENT_STATUS );
             }
