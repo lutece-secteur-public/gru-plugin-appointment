@@ -1023,9 +1023,11 @@ public class AppointmentApp extends MVCApplication
             additionalParameters.put( PARAMETER_IS_MODIFICATION, String.valueOf( Boolean.TRUE ) );
             return redirect( request, VIEW_APPOINTMENT_FORM, additionalParameters );
         }
-        // The places are held for this session only now, after a validated post of the form, never on its display
+        // The places are held for this session only now, after a validated post of the form, never on its display. A multi-slot
+        // appointment (nbPlacesToTake) books one place on each of its consecutive slots: its number is the number of slots
         if ( !AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ), _setHeldSlots )
-                || ( nbBookedSeats > _notValidatedAppointment.getNbMaxPotentialBookedSeats( ) && !_notValidatedAppointment.getOverbookingAllowed( ) ) )
+                || ( _nNbPlacesToTake == 0 && nbBookedSeats > _notValidatedAppointment.getNbMaxPotentialBookedSeats( )
+                        && !_notValidatedAppointment.getOverbookingAllowed( ) ) )
         {
             AppointmentUtilities.releaseSlotsHeldInSession( request, _setHeldSlots );
             int nIdForm = _notValidatedAppointment.getIdForm( );
