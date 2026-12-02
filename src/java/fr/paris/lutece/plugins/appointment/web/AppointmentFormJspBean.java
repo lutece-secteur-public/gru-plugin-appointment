@@ -361,11 +361,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_DELETE_FORM,
-                (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_DELETE_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_DELETE_FORM );
         int nIdForm = Integer.parseInt( request.getParameter( PARAMETER_ID_FORM ) );
         UrlItem url = new UrlItem( getActionUrl( ACTION_REMOVE_APPOINTMENTFORM ) );
         url.addParameter( PARAMETER_ID_FORM, nIdForm );
@@ -394,11 +390,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         int nIdForm = Integer.parseInt( request.getParameter( PARAMETER_ID_FORM ) );
         Form form = FormHome.findByPrimaryKey( nIdForm );
 
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, request.getParameter( PARAMETER_ID_FORM ),
-                AppointmentResourceIdService.PERMISSION_DELETE_FORM, (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_DELETE_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_DELETE_FORM );
 
         if ( form.getIsActive( ) )
         {
@@ -443,11 +435,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
     public String getModifyAppointmentForm( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM,
-                (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
         int nIdForm = NumberUtils.toInt( strIdForm, -1 );
         // An unknown form gives the list of the forms instead of an error
         if ( FormService.findFormLightByPrimaryKey( nIdForm ) == null )
@@ -489,19 +477,19 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
     public String doModifyAppointmentForm( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM,
-                (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
         if ( ( _appointmentFormDTO == null ) || ( nIdForm != _appointmentFormDTO.getIdForm( ) ) )
         {
             _appointmentFormDTO = FormService.buildAppointmentFormLight( nIdForm );
         }
+        AppointmentFormDTO appointmentFormDb = FormService.buildAppointmentForm( nIdForm, 0 );
         populate( _appointmentFormDTO, request );
         populateAddress( _appointmentFormDTO, request );
-        AppointmentFormDTO appointmentFormDb = FormService.buildAppointmentForm( nIdForm, 0 );
+        // the form written is the one checked: populate accepts any spelling of its identifier and of the identifier of its rule (idForm,
+        // id_form, id__form...), they are reset to the ones of the checked form
+        _appointmentFormDTO.setIdForm( nIdForm );
+        _appointmentFormDTO.setIdReservationRule( appointmentFormDb.getIdReservationRule( ) );
         if ( _appointmentFormDTO.getIcon( ) == null )
         {
             _appointmentFormDTO.setIcon( appointmentFormDb.getIcon( ) );
@@ -575,11 +563,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_CHANGE_STATE,
-                (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_CHANGE_STATE );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_CHANGE_STATE );
         int nIdForm = Integer.parseInt( strIdForm );
         Form form = FormService.findFormLightByPrimaryKey( nIdForm );
         if ( form != null )
@@ -635,6 +619,8 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
         }
+        // the form copied must be readable by the user: permission on it and its workgroup
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_VIEW_FORM );
         int nIdForm = Integer.parseInt( strIdForm );
         Form formToCopy = FormService.findFormLightByPrimaryKey( nIdForm );
         if ( formToCopy != null )
@@ -663,11 +649,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
         }
-        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM,
-                (User) AdminUserService.getAdminUser( request ) ) )
-        {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
-        }
+        checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
         int nIdForm = NumberUtils.toInt( strIdForm, -1 );
         // An unknown form gives the list of the forms instead of an error
         if ( FormService.findFormLightByPrimaryKey( nIdForm ) == null )
@@ -699,16 +681,16 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         String strIdForm = request.getParameter( PARAMETER_ID_FORM );
         if ( StringUtils.isNotEmpty( strIdForm ) && StringUtils.isNumeric( strIdForm ) && ( request.getParameter( PARAMETER_BACK ) == null ) )
         {
-            if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM,
-                    (User) AdminUserService.getAdminUser( request ) ) )
-            {
-                throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
-            }
+            checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_FORM );
             int nIdForm = Integer.parseInt( strIdForm );
             UrlItem url = new UrlItem( getViewFullUrl( VIEW_MODIFY_FORM_MESSAGES ) );
             url.addParameter( PARAMETER_ID_FORM, nIdForm );
             FormMessage formMessage = FormMessageService.findFormMessageByIdForm( nIdForm );
+            int nIdFormMessage = formMessage.getIdFormMessage( );
             populate( formMessage, request );
+            // the row written is the one of the checked form, whatever the identifiers posted (id_form_message, idForm...)
+            formMessage.setIdFormMessage( nIdFormMessage );
+            formMessage.setIdForm( nIdForm );
             FormMessageHome.update( formMessage );
             AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_FORM_MESSAGES, strIdForm, getUser( ) ) );
             addInfo( INFO_APPOINTMENTFORM_MESSAGES_MODIFIED, getLocale( ) );

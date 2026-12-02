@@ -35,7 +35,17 @@ package fr.paris.lutece.plugins.appointment.web;
 
 import java.util.Map;
 
+import org.apache.commons.lang3.math.NumberUtils;
+
+import fr.paris.lutece.api.user.User;
+import fr.paris.lutece.plugins.appointment.business.form.Form;
+import fr.paris.lutece.plugins.appointment.service.FormService;
+import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
+import fr.paris.lutece.portal.service.admin.AccessDeniedException;
+import fr.paris.lutece.portal.service.admin.AdminUserService;
+import fr.paris.lutece.portal.service.rbac.RBACService;
 import fr.paris.lutece.portal.service.security.SecurityTokenHandler;
+import fr.paris.lutece.portal.service.workgroup.AdminWorkgroupService;
 import fr.paris.lutece.portal.util.mvc.admin.MVCAdminJspBean;
 import fr.paris.lutece.portal.web.LocalVariables;
 import fr.paris.lutece.portal.web.cdi.mvc.Models;
@@ -81,6 +91,57 @@ public abstract class AbstractAppointmentJspBean extends MVCAdminJspBean
             model.put( SecurityTokenHandler.MARK_CSRF_TOKEN, strToken );
         }
         return super.getPage( strPageTitleProperty, strTemplate, model );
+    }
+
+    /**
+     * Tells whether the user of the request holds a permission on an appointment form and belongs to its workgroup: the list of the forms hides the
+     * forms of the other workgroups, their pages and actions are refused too
+     *
+     * @param request
+     *            the request
+     * @param nIdForm
+     *            the form id
+     * @param strPermission
+     *            the permission on the form
+     * @return true if the form exists, the user has the permission on it and belongs to its workgroup
+     */
+    protected static boolean isAuthorizedForm( HttpServletRequest request, int nIdForm, String strPermission )
+    {
+        User user = AdminUserService.getAdminUser( request );
+        Form form = FormService.findFormLightByPrimaryKey( nIdForm );
+
+        return form != null && RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, Integer.toString( nIdForm ), strPermission, user )
+                && AdminWorkgroupService.isAuthorized( form, user );
+    }
+
+    /**
+     * Checks that the user of the request holds a permission on an appointment form (given by its id as posted) and belongs to its workgroup. An
+     * unknown form is checked on the permission only, so that the caller can still answer it as before (list of the forms).
+     *
+     * @param request
+     *            the request
+     * @param strIdForm
+     *            the form id, as posted
+     * @param strPermission
+     *            the permission on the form
+     * @throws AccessDeniedException
+     *             if the user does not hold the permission or does not belong to the workgroup of the form
+     */
+    protected static void checkFormPermission( HttpServletRequest request, String strIdForm, String strPermission ) throws AccessDeniedException
+    {
+        User user = AdminUserService.getAdminUser( request );
+
+        if ( !RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, strIdForm, strPermission, user ) )
+        {
+            throw new AccessDeniedException( strPermission );
+        }
+
+        Form form = FormService.findFormLightByPrimaryKey( NumberUtils.toInt( strIdForm, -1 ) );
+
+        if ( form != null && !AdminWorkgroupService.isAuthorized( form, user ) )
+        {
+            throw new AccessDeniedException( strPermission );
+        }
     }
 
     /**
