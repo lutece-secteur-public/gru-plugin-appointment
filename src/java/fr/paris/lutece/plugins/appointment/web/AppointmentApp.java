@@ -796,9 +796,18 @@ public class AppointmentApp extends MVCApplication
             // Displayed again, back from the summary: the places this session still holds on the slots are its own, keep them
             // instead of holding them a second time (the slot would look full)
             int nHeldSeats = _notValidatedAppointment.getNbMaxPotentialBookedSeats( );
-            boolean bSlotsHeld = nHeldSeats > 0 && listSlot.stream( ).allMatch(
-                    s -> s.getIdSlot( ) != 0 && _setHeldSlots.contains( s.getIdSlot( ) ) && AppointmentUtilities.isSlotHeldInSession( request, s.getIdSlot( ) ) );
-            if ( !bSlotsHeld )
+            // (also the places held by the change of date of an appointment of this session, adopted as the held slots of the session)
+            boolean bSlotsHeld = nHeldSeats > 0
+                    && listSlot.stream( ).allMatch( s -> s.getIdSlot( ) != 0 && AppointmentUtilities.isSlotHeldInSession( request, s.getIdSlot( ) ) );
+            if ( bSlotsHeld )
+            {
+                Set<Integer> setOthers = new HashSet<>( _setHeldSlots );
+                listSlot.forEach( s -> setOthers.remove( s.getIdSlot( ) ) );
+                AppointmentUtilities.releaseSlotsHeldInSession( request, setOthers );
+                _setHeldSlots.clear( );
+                listSlot.forEach( s -> _setHeldSlots.add( s.getIdSlot( ) ) );
+            }
+            else
             {
                 // Another slot is displayed: the places this session held for its previous choice are given back
                 AppointmentUtilities.releaseSlotsHeldInSession( request, _setHeldSlots );

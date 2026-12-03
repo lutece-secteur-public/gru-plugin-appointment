@@ -127,6 +127,37 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
     }
 
     /**
+     * The form of the slot chosen by the change of date of an appointment (whose places the change of date holds in the session) is
+     * displayed with these places, not refused as full, and they become the held slots of the session
+     *
+     * @throws Exception
+     *             if the form cannot be displayed
+     */
+    @Test
+    public void testFormOfTheSlotHeldByTheChangeOfDateIsDisplayed( ) throws Exception
+    {
+        int nIdForm = createForm( );
+        LocalDateTime start = nextTuesdayAt( 14 );
+        Slot slot = SlotService.saveSlot( SlotTest.buildSlot( nIdForm, start, start.plusMinutes( 30 ), 1, 1, 0, 1, Boolean.TRUE, Boolean.TRUE ) );
+        MockHttpServletRequest request = formRequest( nIdForm, start );
+        // what the change of date does: its appointment of the session holds the place of the new slot
+        AppointmentDTO appointment = new AppointmentDTO( );
+        appointment.setIdForm( nIdForm );
+        assertTrue( AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), appointment, 1 ) != null );
+        setAppField( "_notValidatedAppointment", appointment );
+        assertEquals( 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+
+        app( ).getViewAppointmentForm( request );
+        AppointmentDTO displayed = getNotValidatedAppointment( );
+        assertTrue( "the form must not go back to the calendar (slot full)", displayed != null );
+        assertEquals( 1, displayed.getNbMaxPotentialBookedSeats( ) );
+        assertEquals( "not held a second time", 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+        assertTrue( getHeldSlots( ).contains( slot.getIdSlot( ) ) );
+        AppointmentUtilities.releaseSlotsHeldInSession( request, getHeldSlots( ) );
+        assertEquals( "given back", 1, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
+    }
+
+    /**
      * A session holds the places of one appointment at a time: holding another slot gives back the places of the first one; holding the same
      * slot again changes nothing
      */
@@ -278,6 +309,13 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
         Field field = AppointmentApp.class.getDeclaredField( strField );
         field.setAccessible( true );
         return field.get( ( (WeldClientProxy) app( ) ).getMetadata( ).getContextualInstance( ) );
+    }
+
+    private static void setAppField( String strField, Object value ) throws ReflectiveOperationException
+    {
+        Field field = AppointmentApp.class.getDeclaredField( strField );
+        field.setAccessible( true );
+        field.set( ( (WeldClientProxy) app( ) ).getMetadata( ).getContextualInstance( ), value );
     }
 
     private static AppointmentDTO getNotValidatedAppointment( ) throws ReflectiveOperationException
