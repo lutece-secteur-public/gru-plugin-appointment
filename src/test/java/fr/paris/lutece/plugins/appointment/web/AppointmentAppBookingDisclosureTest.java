@@ -287,7 +287,8 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
 
     private static LocalDateTime nextTuesdayAt( int nHour )
     {
-        return LocalDate.now( ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( nHour, 0 ) );
+        // At least two days ahead: the form asks for 30 hours before an appointment, a Tuesday seen from a Monday is too close
+        return LocalDate.now( ).plusDays( 2 ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( nHour, 0 ) );
     }
 
     private static MockHttpServletRequest formRequest( int nIdForm, LocalDateTime start )

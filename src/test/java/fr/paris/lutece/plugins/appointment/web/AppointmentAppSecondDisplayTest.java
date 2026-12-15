@@ -87,7 +87,8 @@ public class AppointmentAppSecondDisplayTest extends LuteceTestCase
         AppointmentFormDTO appointmentForm = FormServiceTest.buildAppointmentForm( );
         appointmentForm.setActiveAuthentication( false );
         _nIdForm = FormService.createAppointmentForm( appointmentForm );
-        LocalDateTime start = LocalDate.now( ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( 10, 0 ) );
+        // At least two days ahead: the form asks for 30 hours before an appointment, a Tuesday seen from a Monday is too close
+        LocalDateTime start = LocalDate.now( ).plusDays( 2 ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( 10, 0 ) );
         Slot slot = SlotService.saveSlot( SlotTest.buildSlot( _nIdForm, start, start.plusMinutes( 30 ), 1, 1, 0, 1, Boolean.TRUE, Boolean.TRUE ) );
 
         MockHttpServletRequest request = new MockHttpServletRequest( );

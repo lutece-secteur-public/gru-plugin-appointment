@@ -89,7 +89,8 @@ public class AppointmentJspBeanOverbookingTest extends LuteceTestCase
         AppointmentFormDTO appointmentForm = FormServiceTest.buildAppointmentForm( );
         appointmentForm.setBoOverbooking( false );
         _nIdForm = FormService.createAppointmentForm( appointmentForm );
-        LocalDateTime start = LocalDate.now( ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( 10, 0 ) );
+        // At least two days ahead: the form asks for 30 hours before an appointment, a Tuesday seen from a Monday is too close
+        LocalDateTime start = LocalDate.now( ).plusDays( 2 ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( 10, 0 ) );
         // The only place is held by the session of another user
         SlotService.saveSlot( SlotTest.buildSlot( _nIdForm, start, start.plusMinutes( 30 ), 1, 0, 0, 1, Boolean.TRUE, Boolean.TRUE ) );
 

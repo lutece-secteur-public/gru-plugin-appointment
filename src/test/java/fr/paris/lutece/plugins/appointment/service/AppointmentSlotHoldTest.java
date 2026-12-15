@@ -225,7 +225,8 @@ public class AppointmentSlotHoldTest extends LuteceTestCase
             appointmentForm.setActiveAuthentication( false );
             _nIdForm = FormService.createAppointmentForm( appointmentForm );
         }
-        LocalDateTime start = LocalDate.now( ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( nHour, 0 ) );
+        // At least two days ahead: the form asks for 30 hours before an appointment, a Tuesday seen from a Monday is too close
+        LocalDateTime start = LocalDate.now( ).plusDays( 2 ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( nHour, 0 ) );
         return SlotService.saveSlot(
                 SlotTest.buildSlot( _nIdForm, start, start.plusMinutes( 30 ), nPlaces, nPlaces, 0, nPlaces, Boolean.TRUE, Boolean.TRUE ) );
     }
