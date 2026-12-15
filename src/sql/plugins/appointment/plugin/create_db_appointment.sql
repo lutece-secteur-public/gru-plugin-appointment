@@ -309,8 +309,8 @@ CREATE UNIQUE INDEX appointment_time_slot_unique_ending ON appointment_time_slot
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS appointment_localization (
   id_localization INT AUTO_INCREMENT,
-  longitude DOUBLE NULL,
-  latitude DOUBLE NULL,
+  longitude DOUBLE PRECISION NULL,
+  latitude DOUBLE PRECISION NULL,
   address VARCHAR(255) NULL,
   id_form INT NOT NULL,
   PRIMARY KEY (id_localization),
