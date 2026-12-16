@@ -54,7 +54,10 @@ import org.junit.jupiter.api.Test;
 
 import fr.paris.lutece.plugins.appointment.business.AppointmentTest;
 import fr.paris.lutece.plugins.appointment.business.SlotTest;
+import fr.paris.lutece.plugins.appointment.business.appointment.Appointment;
 import fr.paris.lutece.plugins.appointment.business.appointment.AppointmentHome;
+import fr.paris.lutece.plugins.appointment.business.form.Form;
+import fr.paris.lutece.plugins.appointment.business.form.FormHome;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.business.slot.SlotHold;
 import fr.paris.lutece.plugins.appointment.business.slot.SlotHoldHome;
@@ -64,6 +67,7 @@ import fr.paris.lutece.plugins.appointment.business.user.UserHome;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
+import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
 
@@ -305,6 +309,28 @@ public class SlotSafeServiceClusterTest extends LuteceTestCase
         assertTrue( SlotHome.bookPlaces( slotA.getIdSlot( ), 1, false, null, System.currentTimeMillis( ) ) );
         assertFalse( SlotSafeService.adjustCapacity( slotA.getIdSlot( ), -1, -1 ) );
         assertEquals( 1, SlotHome.findByPrimaryKey( slotA.getIdSlot( ) ).getMaxCapacity( ) );
+    }
+
+    /**
+     * The workflow failing after the commit keeps the appointment; the fallback that sets the initial state never makes the booking fail,
+     * even when the workflow of the form does not exist (or the workflow services are missing)
+     */
+    @Test
+    public void testWorkflowFailureKeepsTheAppointment( )
+    {
+        Slot slot = createSlot( 10, 1 );
+        AppointmentDTO appointment = appointment( slot, "workflow" );
+        int nIdAppointment = SlotSafeService.saveAppointment( appointment, null );
+        Appointment saved = AppointmentService.findAppointmentById( nIdAppointment );
+        Form form = FormService.findFormLightByPrimaryKey( _nIdForm );
+        form.setIdWorkflow( 999_999 );
+        FormHome.update( form );
+
+        SlotSafeService.handleWorkflowFailure( saved, _nIdForm, false, new AppException( "task failed" ) );
+        SlotSafeService.handleWorkflowFailure( saved, _nIdForm, true, new AppException( "postponement action failed" ) );
+
+        assertNotNull( "the appointment is kept", AppointmentService.findAppointmentById( nIdAppointment ) );
+        assertEquals( "its place stays booked", 1, SlotHome.findByPrimaryKey( slot.getIdSlot( ) ).getNbPlacesTaken( ) );
     }
 
     private String token( MockHttpServletRequest request )

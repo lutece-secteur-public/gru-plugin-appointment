@@ -19,6 +19,32 @@
             <subsection name="Usage">
                 <p></p>
             </subsection>
+            <subsection name="Changements de la version 4.1.0">
+                <p>
+                    <strong>Créneaux sûrs sur plusieurs instances (LUT-32854).</strong> Les places des créneaux sont réservées, rendues et
+                    modifiées par des mises à jour gardées, sous verrou des lignes en base ; les places tenues pendant la saisie d'un
+                    formulaire de réservation sont des lignes de la table <code>appointment_slot_hold</code> (durée
+                    <code>appointment.edit.expired.time</code>, en minutes), vues par toutes les instances et rendues dès leur expiration.
+                    Le démon <code>slotDaemon</code> ne fait que supprimer les lignes expirées (toutes les heures par défaut). La colonne
+                    <code>nb_potential_remaining_places</code> n'est plus tenue à jour : les places potentielles sont calculées à la
+                    lecture des créneaux.
+                </p>
+                <p><strong>Changements de comportement :</strong></p>
+                <ul>
+                    <li>Le workflow d'un nouveau rendez-vous s'exécute après l'enregistrement du rendez-vous. Si une tâche échoue, le
+                        rendez-vous est gardé : sa ressource de workflow est mise à l'état initial et les actions réflexives de l'état
+                        initial ne sont <strong>pas</strong> jouées. Une ERROR du journal (« reflexive actions of the initial state were
+                        not run ») donne le rendez-vous, sa référence, le formulaire, le workflow et la cause : ces actions sont à faire à
+                        la main. Avant, la réservation était annulée.</li>
+                    <li>Report : une erreur de l'action de report, autre qu'une action déjà en cours, n'annule plus le report. La nouvelle
+                        date est gardée, l'action est journalisée en ERROR, à faire à la main.</li>
+                    <li>Une réservation en back office sans le droit de surréservation ne prend plus une place tenue par un formulaire de
+                        réservation en cours de saisie.</li>
+                    <li>API : <code>SlotSafeService.getLockOnSlot</code>, les méthodes des places potentielles, <code>SlotEditTask</code>,
+                        <code>SlotHoldRegistry</code> et <code>AppointmentUtilities.putTimerInSession</code> sont supprimés (le module
+                        appointment-desk suit à partir de la 2.1.0).</li>
+                </ul>
+            </subsection>
         </section>
     </body>
 </document>

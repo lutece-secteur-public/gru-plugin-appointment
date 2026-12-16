@@ -19,6 +19,31 @@
             <subsection name="Usage">
                 <p></p>
             </subsection>
+            <subsection name="Changes in 4.1.0">
+                <p>
+                    <strong>Slots safe on several instances (LUT-32854).</strong> The places of the slots are booked, given back and changed
+                    by guarded updates under row locks of the database; the places held while a booking form is filled in are rows of
+                    the table <code>appointment_slot_hold</code> (duration <code>appointment.edit.expired.time</code>, in minutes), counted
+                    by every instance and given back as soon as they expire. The daemon <code>slotDaemon</code> only deletes the expired
+                    rows (every hour by default). The column <code>nb_potential_remaining_places</code> is no longer maintained: the
+                    potential remaining places are computed when the slots are read.
+                </p>
+                <p><strong>Behaviour changes:</strong></p>
+                <ul>
+                    <li>The workflow of a new appointment runs after the appointment is saved. When a task fails, the appointment is
+                        kept: its workflow resource is set to the initial state and the reflexive actions of the initial state are
+                        <strong>not</strong> run. An ERROR in the log ("reflexive actions of the initial state were not run") gives the
+                        appointment, its reference, the form, the workflow and the cause: these actions are to be done by hand. Before,
+                        the booking was cancelled.</li>
+                    <li>Postponement: an error of the postponement action other than an action already in progress no longer cancels the
+                        postponement. The new date is kept, the action is logged in ERROR, to be done by hand.</li>
+                    <li>A back office booking without the overbooking permission no longer takes a place held by a booking form being
+                        filled in.</li>
+                    <li>API: <code>SlotSafeService.getLockOnSlot</code>, the methods of the potential remaining places,
+                        <code>SlotEditTask</code>, <code>SlotHoldRegistry</code> and <code>AppointmentUtilities.putTimerInSession</code> are
+                        removed (module appointment-desk 2.1.0 and later follow).</li>
+                </ul>
+            </subsection>
         </section>
     </body>
 </document>

@@ -90,6 +90,13 @@ import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
 import fr.paris.lutece.portal.web.l10n.LocaleService;
 import fr.paris.lutece.util.sql.TransactionManager;
+import fr.paris.lutece.plugins.workflowcore.business.resource.ResourceWorkflow;
+import fr.paris.lutece.plugins.workflowcore.business.workflow.Workflow;
+import fr.paris.lutece.plugins.workflowcore.service.resource.IResourceWorkflowService;
+import fr.paris.lutece.plugins.workflowcore.service.resource.ResourceWorkflowService;
+import fr.paris.lutece.plugins.workflowcore.service.workflow.IWorkflowService;
+import jakarta.enterprise.inject.Instance;
+import jakarta.enterprise.inject.literal.NamedLiteral;
 import jakarta.enterprise.inject.spi.CDI;
 
 /**
@@ -106,7 +113,8 @@ import jakarta.enterprise.inject.spi.CDI;
  * </p>
  * <p>
  * The workflow of a new appointment, and the events, run after the commit: no other system sees an appointment that is not saved. When
- * the workflow fails, the appointment is kept and the error is logged.
+ * the workflow fails, the appointment is kept and the error is logged; a missing workflow resource is created in the initial state,
+ * without running its reflexive actions again.
  * </p>
  */
 public final class SlotSafeService
@@ -578,11 +586,112 @@ public final class SlotSafeService
         }
         catch( Exception e )
         {
-            AppLogService.error( "Workflow of the appointment {} (form {}) failed after its saving, the appointment is kept: {}", appointment.getIdAppointment( ),
-                    appointmentDTO.getIdForm( ), e.getMessage( ), e );
+            handleWorkflowFailure( appointment, appointmentDTO.getIdForm( ), isReport, e );
         }
         notifyListner( appointment, setIdSlot, isReport, locale );
         return appointment.getIdAppointment( );
+    }
+
+    /**
+     * Handle the failure of the workflow run after the commit of an appointment: the appointment is kept (decision of 16/12/2026). When
+     * the appointment has no workflow resource (the reflexive actions of the initial state failed, so getState rolled back the initial
+     * state), the resource is created in the initial state, without running these actions again: the appointment stays visible to the
+     * state filters, the daemons of the workflow and the indexers, and its actions stay available. One ERROR tells what is left to do by
+     * hand; the fallback itself failing only logs a second ERROR.
+     *
+     * @param appointment
+     *            the appointment saved
+     * @param nIdForm
+     *            the id of the form
+     * @param bReport
+     *            true for a postponement
+     * @param cause
+     *            the failure of the workflow
+     */
+    static void handleWorkflowFailure( Appointment appointment, int nIdForm, boolean bReport, Exception cause )
+    {
+        Form form = null;
+        String strStateCreated = null;
+        try
+        {
+            form = FormService.findFormLightByPrimaryKey( nIdForm );
+            if ( form != null && form.getIdWorkflow( ) > 0 )
+            {
+                strStateCreated = createInitialResourceWorkflow( appointment.getIdAppointment( ), form.getIdForm( ), form.getIdWorkflow( ) );
+            }
+        }
+        catch( Exception e )
+        {
+            AppLogService.error( "Initial workflow state of the appointment {} (form {}) not created after the failure of its workflow: {}",
+                    appointment.getIdAppointment( ), nIdForm, e.getMessage( ), e );
+        }
+        int nIdWorkflow = ( form != null ) ? form.getIdWorkflow( ) : 0;
+        if ( bReport )
+        {
+            AppLogService.error( "Workflow of the postponement of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the "
+                    + "postponement is kept, the postponement action is to be done by hand{}. Cause: {}", appointment.getIdAppointment( ),
+                    appointment.getReference( ), nIdForm, nIdWorkflow,
+                    ( strStateCreated != null ) ? "; the workflow resource was missing and is set to the initial state " + strStateCreated : "",
+                    cause.getMessage( ), cause );
+        }
+        else
+        {
+            AppLogService.error( "Workflow of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the appointment is kept, "
+                    + "its workflow state is {}; the reflexive actions of the initial state were not run, to be done by hand. Cause: {}",
+                    appointment.getIdAppointment( ), appointment.getReference( ), nIdForm, nIdWorkflow,
+                    ( strStateCreated != null ) ? "set to the initial state " + strStateCreated : "the one already recorded (or none)", cause.getMessage( ),
+                    cause );
+        }
+    }
+
+    /**
+     * Create the workflow resource of an appointment in the initial state of its workflow when it has none, in a transaction of its own,
+     * without running the reflexive actions. The resource is read again just before its creation: an action processed meanwhile (which
+     * creates it) is kept.
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdForm
+     *            the id of the form (external parent of the resource)
+     * @param nIdWorkflow
+     *            the id of the workflow
+     * @return the name of the initial state created, null when nothing is created (resource already there, no initial state, workflow
+     *         services not available)
+     */
+    static String createInitialResourceWorkflow( int nIdAppointment, int nIdForm, int nIdWorkflow )
+    {
+        Instance<IWorkflowService> workflowService = CDI.current( ).select( IWorkflowService.class,
+                NamedLiteral.of( fr.paris.lutece.plugins.workflowcore.service.workflow.WorkflowService.BEAN_SERVICE ) );
+        Instance<IResourceWorkflowService> resourceWorkflowService = CDI.current( ).select( IResourceWorkflowService.class,
+                NamedLiteral.of( ResourceWorkflowService.BEAN_SERVICE ) );
+        if ( !workflowService.isResolvable( ) || !resourceWorkflowService.isResolvable( ) )
+        {
+            return null;
+        }
+        TransactionManager.beginTransaction( null );
+        try
+        {
+            String strState = null;
+            if ( resourceWorkflowService.get( ).findByPrimaryKey( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, nIdWorkflow ) == null )
+            {
+                Workflow workflow = workflowService.get( ).findByPrimaryKey( nIdWorkflow );
+                ResourceWorkflow resourceWorkflow = ( workflow != null )
+                        ? workflowService.get( ).getInitialResourceWorkflow( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, workflow, nIdForm )
+                        : null;
+                if ( resourceWorkflow != null )
+                {
+                    resourceWorkflowService.get( ).create( resourceWorkflow );
+                    strState = resourceWorkflow.getState( ).getName( ) + " (id " + resourceWorkflow.getState( ).getId( ) + ")";
+                }
+            }
+            TransactionManager.commitTransaction( null );
+            return strState;
+        }
+        catch( RuntimeException e )
+        {
+            TransactionManager.rollBack( null );
+            throw e;
+        }
     }
 
     /**
