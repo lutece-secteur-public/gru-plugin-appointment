@@ -226,7 +226,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	var markersLayer = L.featureGroup().addTo(map);
 	var osmUrl = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 	var osmAttrib = 'Map data &copy; <a href="https://openstreetmap.org">OpenStreetMap</a> contributors';
-	new L.TileLayer(osmUrl, {minZoom: 8, maxZoom: 16, attribution: osmAttrib}).addTo(map);
+	new L.TileLayer(osmUrl, {crossOrigin: true, minZoom: 8, maxZoom: 16, attribution: osmAttrib}).addTo(map);
 
 	var autocompleteContainer = document.getElementById('address_address');
 	var suggestPoi = new SuggestPOI(autocompleteContainer);
