@@ -70,7 +70,6 @@ import fr.paris.lutece.plugins.appointment.business.rule.FormRule;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.exception.AppointmentSavedException;
-import fr.paris.lutece.plugins.appointment.exception.SlotEditTaskExpiredTimeException;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
 import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
@@ -1171,7 +1170,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                 }
                 if ( !bSlotsHeld )
                 {
-                    AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
+                    AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
                 }
             }
             if ( bSlotsHeld )
@@ -1411,7 +1410,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
 
             _validatedAppointment.addSlot( slot );
 
-            AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
+            AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
         }
 
         if ( _validatedAppointment.getNbMaxPotentialBookedSeats( ) == 0 && ( !_appointmentForm.getBoOverbooking( ) || !RBACService
@@ -1531,11 +1530,6 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         catch( SlotFullException e )
         {
             addError( ERROR_MESSAGE_SLOT_FULL, getLocale( ) );
-            return redirect( request, VIEW_CALENDAR_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, _validatedAppointment.getIdForm( ) );
-        }
-        catch( SlotEditTaskExpiredTimeException e )
-        {
-            addError( ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME, getLocale( ) );
             return redirect( request, VIEW_CALENDAR_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, _validatedAppointment.getIdForm( ) );
         }
         catch( AppointmentSavedException e )

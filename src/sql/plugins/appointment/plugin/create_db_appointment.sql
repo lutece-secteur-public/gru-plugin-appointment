@@ -439,3 +439,24 @@ CREATE TABLE IF NOT EXISTS appointment_comment_notification_read (
 	PRIMARY KEY (id_notification, id_user),
 	CONSTRAINT fk_appointment_comment_notification_read FOREIGN KEY (id_notification) REFERENCES appointment_comment_notification_log (id_notification)
 );
+
+-- changeset appointment:create_db_appointment-slot-hold.sql
+-- preconditions onFail:MARK_RAN onError:WARN
+-- precondition-sql-check expectedResult:1 SELECT COUNT(*) FROM appointment_slot_hold WHERE 1 = 0
+-- The places of slots held while a booking form is filled in (LUT-32854): one row per session token and slot, counted by the
+-- potential remaining places of the slot until expires_at (epoch milliseconds of the JVM). No foreign key to appointment_slot: the
+-- holds are written under the lock of their slot and deleted with it. The precondition needs no information_schema (MySQL, MariaDB,
+-- PostgreSQL, HSQLDB): it fails (MARK_RAN) when the table exists, it errors (the changeset runs) when it does not.
+CREATE TABLE IF NOT EXISTS appointment_slot_hold (
+	id INT AUTO_INCREMENT,
+	id_slot INT NOT NULL,
+	nb_places INT DEFAULT 0 NOT NULL,
+	token VARCHAR(64) NOT NULL,
+	user_key VARCHAR(255) DEFAULT NULL,
+	client_ip VARCHAR(64) DEFAULT NULL,
+	expires_at BIGINT NOT NULL,
+	PRIMARY KEY (id)
+);
+CREATE INDEX idx_appointment_slot_hold_slot_expires ON appointment_slot_hold (id_slot, expires_at);
+CREATE INDEX idx_appointment_slot_hold_token ON appointment_slot_hold (token);
+CREATE INDEX idx_appointment_slot_hold_user_key ON appointment_slot_hold (user_key);

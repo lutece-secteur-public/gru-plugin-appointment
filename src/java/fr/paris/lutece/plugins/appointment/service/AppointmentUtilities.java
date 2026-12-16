@@ -49,11 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -70,10 +66,9 @@ import fr.paris.lutece.plugins.appointment.business.planning.WeekDefinition;
 import fr.paris.lutece.plugins.appointment.business.planning.WorkingDay;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
+import fr.paris.lutece.plugins.appointment.business.slot.SlotHoldHome;
 import fr.paris.lutece.plugins.appointment.business.user.User;
 import fr.paris.lutece.plugins.appointment.service.entrytype.EntryTypeImage;
-import fr.paris.lutece.plugins.appointment.service.lock.SlotEditTask;
-import fr.paris.lutece.plugins.appointment.service.lock.SlotHoldRegistry;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFilterDTO;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
@@ -119,17 +114,13 @@ public final class AppointmentUtilities
     public static final String MARK_PERMISSION_MODERATE_COMMENT = "permission_moderate_comment";
     public static final String MARK_PERMISSION_ACCESS_CODE = "permission_access_code";
     public static final String OLD_APPOINTMENT_DTO = "oldAppointment";
-    public static final String SESSION_TASK_TIMER_SLOT = "appointment.session.task.timer.slot";
-    private static final String SESSION_TASK_TIMER_PLACES_SUFFIX = ".places";
+    /** Attribute of the session holding the token of the places held by the session (a String, replicated with the session) */
+    public static final String SESSION_HOLD_TOKEN = "appointment.session.slot.hold.token";
 
     public static final String PROPERTY_DEFAULT_EXPIRED_TIME_EDIT_APPOINTMENT = "appointment.edit.expired.time";
     public static final String PROPERTY_HOLD_MAX_PLACES_PER_IP = "appointment.slot.hold.maxPlacesPerIp";
 
     public static final int THIRTY_MINUTES = 30;
-    // We don't need to instantiate an ScheduledExecutorService with the removeOnCancel=true because we are using non-periodic and short time tasks.
-    // The getTask call removes the task from the queue.
-    private static final ScheduledExecutorService _secheduledExecutor = Executors
-            .newSingleThreadScheduledExecutor( r -> new Thread( r, "Lutece-AppointmentSecheduledExecutor-thread" ) );
 
     // CONSTANTS
     // Name of the phone number's generic attribute bean
@@ -662,28 +653,26 @@ public final class AppointmentUtilities
     }
 
     /**
-     * Attempts to cancel execution of the task.
+     * Get the token of the places held by the session, created on the first call
      *
      * @param request
      *            the request
-     * @param idSlot
-     *            the id Slot
+     * @return the token
      */
-
-    public static void cancelTaskTimer( HttpServletRequest request, int idSlot )
+    public static String getHoldToken( HttpServletRequest request )
     {
-        ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + idSlot );
-        if ( task != null )
+        Object token = request.getSession( ).getAttribute( SESSION_HOLD_TOKEN );
+        if ( token instanceof String )
         {
-            if ( !task.isDone( ) )
-                task.cancel( false );
-            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + idSlot );
-            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + idSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
+            return (String) token;
         }
+        String strToken = UUID.randomUUID( ).toString( );
+        request.getSession( ).setAttribute( SESSION_HOLD_TOKEN, strToken );
+        return strToken;
     }
 
     /**
-     * Tell whether this session still holds places on a slot: its timer is in the session and has not given them back yet
+     * Tell whether this session still holds places on a slot: a hold of its token on the slot has not expired
      *
      * @param request
      *            the request
@@ -693,65 +682,36 @@ public final class AppointmentUtilities
      */
     public static boolean isSlotHeldInSession( HttpServletRequest request, int idSlot )
     {
-        ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + idSlot );
-        return ( task != null && !task.isDone( ) );
-    }
-
-    public static boolean isEditSlotTaskExpiredTime( HttpServletRequest request, int idSlot )
-    {
-        ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + idSlot );
-        return ( task != null && task.isDone( ) );
+        return SlotHoldHome.hasActiveHold( idSlot, getHoldToken( request ), System.currentTimeMillis( ) );
     }
 
     /**
-     * Create a timer on a slot
+     * Hold the places of a slot for this session, in addition to the places it holds on other slots (choice of the slots of an
+     * appointment moved). The max potential booked seats of the appointment are updated, 0 when the slot has no potential remaining place.
      *
-     * @param slot
-     *            the slot
+     * @param request
+     *            the request
+     * @param nIdSlot
+     *            the id of the slot
      * @param appointmentDTO
      *            the appointment
      * @param maxPeoplePerAppointment
      *            the max people per appointment
-     * @return the ScheduledFuture
+     * @return true if places are held
      */
-    public static ScheduledFuture<Slot> putTimerInSession( HttpServletRequest request, int nIdSlot, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment )
+    public static boolean holdSlotInSession( HttpServletRequest request, int nIdSlot, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment )
     {
-        Lock lock = SlotSafeService.getLockOnSlot( nIdSlot );
-        lock.lock( );
-        try
-        {
-            Slot slot = SlotService.findSlotById( nIdSlot );
-
-            int nbPotentialRemainingPlaces = slot.getNbPotentialRemainingPlaces( );
-            int nbPotentialPlacesTaken = Math.min( nbPotentialRemainingPlaces, maxPeoplePerAppointment );
-            int nNewNbMaxPotentialBookedSeats = Math.min( nbPotentialPlacesTaken + appointmentDTO.getNbMaxPotentialBookedSeats( ), maxPeoplePerAppointment );
-
-            if ( slot.getNbPotentialRemainingPlaces( ) > 0 )
-            {
-
-                ScheduledFuture<Slot> scheduledFuture = _secheduledExecutor.schedule( new SlotEditTask( slot.getIdSlot( ), nbPotentialPlacesTaken ),
-                        AppPropertiesService.getPropertyInt( PROPERTY_DEFAULT_EXPIRED_TIME_EDIT_APPOINTMENT, 1 ), TimeUnit.MINUTES );
-                appointmentDTO.setNbMaxPotentialBookedSeats( nNewNbMaxPotentialBookedSeats );
-                SlotSafeService.decrementPotentialRemainingPlaces( nbPotentialPlacesTaken, slot.getIdSlot( ) );
-
-                request.getSession( ).setAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ), scheduledFuture );
-                request.getSession( ).setAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ) + SESSION_TASK_TIMER_PLACES_SUFFIX, nbPotentialPlacesTaken );
-                return scheduledFuture;
-            }
-            appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
-        }
-
-        finally
-        {
-
-            lock.unlock( );
-        }
-        return null;
+        AppointmentDTO appointmentSlot = new AppointmentDTO( );
+        appointmentSlot.addSlot( SlotService.findSlotById( nIdSlot ) );
+        appointmentSlot.setNbMaxPotentialBookedSeats( appointmentDTO.getNbMaxPotentialBookedSeats( ) );
+        HoldResult result = SlotSafeService.holdPlaces( appointmentSlot, maxPeoplePerAppointment, getHoldToken( request ), getUserKey( request ),
+                SecurityUtil.getRealIp( request ), 0, false );
+        appointmentDTO.setNbMaxPotentialBookedSeats( ( result == HoldResult.HELD ) ? appointmentSlot.getNbMaxPotentialBookedSeats( ) : 0 );
+        return result == HoldResult.HELD;
     }
 
     /**
-     * Compute the number of places a slot can offer to an appointment, as {@link #putTimerInSession} would, without holding them: the
-     * potential remaining places of the slot are not changed
+     * Compute the number of places a slot can offer to an appointment, as {@link #holdSlotInSession} would, without holding them
      *
      * @param slot
      *            the slot, read from the database
@@ -779,7 +739,7 @@ public final class AppointmentUtilities
      */
     public enum HoldResult
     {
-        /** The places are held for the session until the end of the timer */
+        /** The places are held for the session until the end of the hold */
         HELD,
         /** Nothing is held (cap of the places held from the client address reached): the places offered are computed only */
         NOT_HELD,
@@ -789,11 +749,12 @@ public final class AppointmentUtilities
 
     /**
      * Hold the places of the slots of an appointment for this session: on the display of its booking form, and again on its validated post
-     * when they are no longer held (timer over, or not held on the display). The session holds places on one appointment only: the places
+     * when they are no longer held (hold expired, or not held on the display). The session holds places on one appointment only: the places
      * it still holds on other slots are given back first, and so are the places the signed-in user holds from other sessions. When the
      * slots are already held by this session, nothing changes. For an anonymous visitor, the places held from the client address may be
      * capped (property {@value #PROPERTY_HOLD_MAX_PLACES_PER_IP}, 0 = no cap, the default): over the cap, nothing is held and the places
-     * are checked on the validated post of the form.
+     * are checked on the validated post of the form. The holds are rows of the database: these rules hold whatever the instance that
+     * serves each request.
      *
      * @param request
      *            the request
@@ -810,9 +771,8 @@ public final class AppointmentUtilities
     public static HoldResult holdSlotsInSession( HttpServletRequest request, AppointmentDTO appointmentDTO, int maxPeoplePerAppointment,
             Set<Integer> setHeldSlots, boolean bApplyIpCap )
     {
-        LuteceUser user = SecurityService.isAuthenticationEnable( ) ? SecurityService.getInstance( ).getRegisteredUser( request ) : null;
         int nMaxPlacesPerIp = bApplyIpCap ? AppPropertiesService.getPropertyInt( PROPERTY_HOLD_MAX_PLACES_PER_IP, 0 ) : 0;
-        return holdSlotsInSession( request, appointmentDTO, maxPeoplePerAppointment, setHeldSlots, ( user != null ) ? user.getName( ) : null,
+        return holdSlotsInSession( request, appointmentDTO, maxPeoplePerAppointment, setHeldSlots, getUserKey( request ),
                 SecurityUtil.getRealIp( request ), nMaxPlacesPerIp );
     }
 
@@ -849,42 +809,34 @@ public final class AppointmentUtilities
         {
             return ( appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0 ) ? HoldResult.HELD : HoldResult.FULL;
         }
-        releaseSlotsHeldInSession( request, setHeldSlots );
-        // A signed-in user holds places on one appointment at a time, whatever the number of their sessions
-        SlotHoldRegistry.releaseUser( strUser );
+        setHeldSlots.clear( );
         appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
-        for ( Slot slot : listSlot )
+        HoldResult result = SlotSafeService.holdPlaces( appointmentDTO, maxPeoplePerAppointment, getHoldToken( request ), strUser, strIp, nMaxPlacesPerIp,
+                true );
+        if ( result == HoldResult.NOT_HELD )
         {
-            ScheduledFuture<Slot> timer = putTimerInSession( request, slot.getIdSlot( ), appointmentDTO, maxPeoplePerAppointment );
-            if ( timer == null )
-            {
-                releaseSlotsHeldInSession( request, setHeldSlots );
-                appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
-                return HoldResult.FULL;
-            }
-            setHeldSlots.add( slot.getIdSlot( ) );
-            Object places = request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + slot.getIdSlot( ) + SESSION_TASK_TIMER_PLACES_SUFFIX );
-            SlotHoldRegistry.register( timer, strUser, strIp, slot.getIdSlot( ), ( places instanceof Integer ) ? (Integer) places : 0 );
-        }
-        if ( strUser == null && nMaxPlacesPerIp > 0 && SlotHoldRegistry.countPlacesHeldByAnonymousIp( strIp ) > nMaxPlacesPerIp )
-        {
-            // Over the cap of the client address: give the places back, only compute the places offered
-            releaseSlotsHeldInSession( request, setHeldSlots );
-            appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+            // Over the cap of the client address: only compute the places offered
             for ( Slot slot : listSlot )
             {
                 computeOfferedSeats( SlotService.findSlotById( slot.getIdSlot( ) ), appointmentDTO, maxPeoplePerAppointment );
             }
             AppLogService.debug( "Places of the slots of the form {} not held: cap of the places held from the client address reached",
                     appointmentDTO.getIdForm( ) );
-            return HoldResult.NOT_HELD;
+            return result;
         }
-        return ( appointmentDTO.getNbMaxPotentialBookedSeats( ) > 0 ) ? HoldResult.HELD : HoldResult.FULL;
+        if ( result == HoldResult.HELD )
+        {
+            listSlot.forEach( slot -> setHeldSlots.add( slot.getIdSlot( ) ) );
+            if ( appointmentDTO.getNbMaxPotentialBookedSeats( ) == 0 )
+            {
+                return HoldResult.FULL;
+            }
+        }
+        return result;
     }
 
     /**
-     * Give back at once the places this session holds on slots: the timers are cancelled and the places they would give back at their
-     * end are given back now
+     * Give back at once the places this session holds on slots
      *
      * @param request
      *            the request
@@ -893,20 +845,24 @@ public final class AppointmentUtilities
      */
     public static void releaseSlotsHeldInSession( HttpServletRequest request, Set<Integer> setHeldSlots )
     {
-        for ( Integer nIdSlot : setHeldSlots )
+        if ( !setHeldSlots.isEmpty( ) )
         {
-            ScheduledFuture<Slot> task = (ScheduledFuture) request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot );
-            Object places = request.getSession( ).getAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
-            // cancel returns false when the timer has already given the places back
-            SlotHoldRegistry.unregister( task );
-            if ( task != null && task.cancel( false ) && places instanceof Integer )
-            {
-                SlotSafeService.incrementPotentialRemainingPlaces( new SlotEditTask( nIdSlot, (Integer) places ) );
-            }
-            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot );
-            request.getSession( ).removeAttribute( SESSION_TASK_TIMER_SLOT + nIdSlot + SESSION_TASK_TIMER_PLACES_SUFFIX );
+            SlotSafeService.releaseHold( getHoldToken( request ), setHeldSlots );
+            setHeldSlots.clear( );
         }
-        setHeldSlots.clear( );
+    }
+
+    /**
+     * Get the key of the signed-in user of the request
+     *
+     * @param request
+     *            the request
+     * @return the name of the signed-in user, null for an anonymous visitor
+     */
+    private static String getUserKey( HttpServletRequest request )
+    {
+        LuteceUser user = SecurityService.isAuthenticationEnable( ) ? SecurityService.getInstance( ).getRegisteredUser( request ) : null;
+        return ( user != null ) ? user.getName( ) : null;
     }
 
     /**
@@ -1462,29 +1418,6 @@ public final class AppointmentUtilities
         return true;
     }
 
-    /**
-     * The following method shuts down the _executorService in two phases, first by calling shutdown to reject incoming tasks, and then calling shutdownNow, if
-     * necessary, to cancel any lingering tasks:
-     */
-    public static void shutdownSecheduledExecutor( )
-    {
-        _secheduledExecutor.shutdown( );
-        try
-        {
-            if ( !_secheduledExecutor.awaitTermination( 60, TimeUnit.SECONDS ) )
-            {
-                _secheduledExecutor.shutdownNow( );
-            }
-        }
-        catch( InterruptedException e )
-        {
-            // (Re-)Cancel if current thread also interrupted
-            AppLogService.error( e.getMessage( ), e );
-            _secheduledExecutor.shutdownNow( );
-            Thread.currentThread().interrupt();
-        }
-
-    }
     /**
      * Format the date of the appointment taken
      */

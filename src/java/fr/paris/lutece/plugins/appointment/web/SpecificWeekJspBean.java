@@ -42,7 +42,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.Lock;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -344,71 +343,60 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         boolean bShiftSlot = Boolean.parseBoolean( request.getParameter( PARAMETER_SHIFT_SLOT ) );
         checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         int nIdSlot = Integer.parseInt( strIdSlot );
-        Lock lock = SlotSafeService.getLockOnSlot( nIdSlot );
-        lock.lock( );
-        try
+        if ( nIdSlot != 0 )
         {
-            if ( nIdSlot != 0 )
-            {
-                _slot = SlotService.findSlotById( nIdSlot );
-            }
-            // the slot written must be a slot of the checked form (by id, or built for it by the page)
-            if ( _slot == null || _slot.getIdForm( ) != Integer.parseInt( strIdForm ) )
-            {
-                _slot = null;
-                throw new AccessDeniedException( "Slot " + nIdSlot + " is not a slot of the form " + strIdForm );
-            }
-
-            if ( bIsOpen != _slot.getIsOpen( ) )
-            {
-                _slot.setIsOpen( bIsOpen );
-                bOpeningHasChanged = true;
-            }
-
-            if ( nMaxCapacity != _slot.getMaxCapacity( ) )
-            {
-                _slot.setMaxCapacity( nMaxCapacity );
-                // Need to set also the nb remaining places and the nb potential
-                // remaining places
-                // If the slot already exist, the good values will be set at the
-                // update of the slot with taking the old values
-                // If it is a new slot, the value set here will be good
-                _slot.setNbRemainingPlaces( nMaxCapacity );
-                _slot.setNbPotentialRemainingPlaces( nMaxCapacity );
-            }
-            LocalTime previousEndingTime = _slot.getEndingTime( );
-            if ( !endingTime.equals( previousEndingTime ) )
-            {
-                _slot.setEndingTime( endingTime );
-                _slot.setEndingDateTime( _slot.getDate( ).atTime( endingTime ) );
-                bEndingTimeHasChanged = true;
-            }
-            if ( ( bEndingTimeHasChanged && !checkNoAppointmentsOnThisSlotOrOnTheSlotsImpacted( _slot, previousEndingTime, bShiftSlot ) )
-                    || ( bEndingTimeHasChanged && !checkEndingTimeOfSlot( endingTime, _slot ) ) )
-            {
-                // The slot of the session keeps its ending time: the refused one must be checked again when it is submitted again
-                _slot.setEndingTime( previousEndingTime );
-                _slot.setEndingDateTime( _slot.getDate( ).atTime( previousEndingTime ) );
-                return redirect( request, VIEW_MODIFY_SLOT, PARAMETER_ID_FORM, _slot.getIdForm( ) );
-            }
-            // If we edit the slot, we need to check if this slot is not a closing
-            // day. Not before the checks: a refused modification keeps the day closed
-            ClosingDay closingDay = ClosingDayService.findClosingDayByIdFormAndDateOfClosingDay( _slot.getIdForm( ), _slot.getDate( ) );
-            if ( closingDay != null )
-            {
-                // If the slot is a closing day, we need to remove it from the table
-                // closing day so that the slot is not in conflict with the
-                // definition of the closing days
-                ClosingDayService.removeClosingDay( closingDay );
-            }
-            SlotSafeService.updateSlot( _slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
-
+            _slot = SlotService.findSlotById( nIdSlot );
         }
-        finally
+        // the slot written must be a slot of the checked form (by id, or built for it by the page)
+        if ( _slot == null || _slot.getIdForm( ) != Integer.parseInt( strIdForm ) )
         {
-
-            lock.unlock( );
+            _slot = null;
+            throw new AccessDeniedException( "Slot " + nIdSlot + " is not a slot of the form " + strIdForm );
         }
+
+        if ( bIsOpen != _slot.getIsOpen( ) )
+        {
+            _slot.setIsOpen( bIsOpen );
+            bOpeningHasChanged = true;
+        }
+
+        if ( nMaxCapacity != _slot.getMaxCapacity( ) )
+        {
+            _slot.setMaxCapacity( nMaxCapacity );
+            // Need to set also the nb remaining places and the nb potential
+            // remaining places
+            // If the slot already exist, the good values will be set at the
+            // update of the slot with taking the old values
+            // If it is a new slot, the value set here will be good
+            _slot.setNbRemainingPlaces( nMaxCapacity );
+            _slot.setNbPotentialRemainingPlaces( nMaxCapacity );
+        }
+        LocalTime previousEndingTime = _slot.getEndingTime( );
+        if ( !endingTime.equals( previousEndingTime ) )
+        {
+            _slot.setEndingTime( endingTime );
+            _slot.setEndingDateTime( _slot.getDate( ).atTime( endingTime ) );
+            bEndingTimeHasChanged = true;
+        }
+        if ( ( bEndingTimeHasChanged && !checkNoAppointmentsOnThisSlotOrOnTheSlotsImpacted( _slot, previousEndingTime, bShiftSlot ) )
+                || ( bEndingTimeHasChanged && !checkEndingTimeOfSlot( endingTime, _slot ) ) )
+        {
+            // The slot of the session keeps its ending time: the refused one must be checked again when it is submitted again
+            _slot.setEndingTime( previousEndingTime );
+            _slot.setEndingDateTime( _slot.getDate( ).atTime( previousEndingTime ) );
+            return redirect( request, VIEW_MODIFY_SLOT, PARAMETER_ID_FORM, _slot.getIdForm( ) );
+        }
+        // If we edit the slot, we need to check if this slot is not a closing
+        // day. Not before the checks: a refused modification keeps the day closed
+        ClosingDay closingDay = ClosingDayService.findClosingDayByIdFormAndDateOfClosingDay( _slot.getIdForm( ), _slot.getDate( ) );
+        if ( closingDay != null )
+        {
+            // If the slot is a closing day, we need to remove it from the table
+            // closing day so that the slot is not in conflict with the
+            // definition of the closing days
+            ClosingDayService.removeClosingDay( closingDay );
+        }
+        SlotSafeService.updateSlot( _slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
         AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, strIdSlot, getUser( ) ) );
         addInfo( MESSAGE_INFO_SLOT_UPDATED, getLocale( ) );
         boolean appointmentsImpacted = !AppointmentUtilities.checkNoValidatedAppointmentsOnThisSlot( _slot );
@@ -679,73 +667,64 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             // The checks of the ending time are made for each slot
             bEndingTimeHasChanged = false;
             bNoApptImpacted = true;
-            Lock lock = SlotSafeService.getLockOnSlot( slot.getIdSlot( ) );
-            lock.lock( );
-            try
+            if ( bStateHasChanged && bIsOpen != slot.getIsOpen( ) )
             {
-                if ( bStateHasChanged && bIsOpen != slot.getIsOpen( ) )
-                {
-                    slot.setIsOpen( bIsOpen );
-                    bOpeningHasChanged = true;
-                }
-                if ( nVarMaxCapacity != 0 || ( nMaxCapacity >= 0 && nMaxCapacity != slot.getMaxCapacity( ) ) )
-                {
-                    nNewMaxCapacity = ( nVarMaxCapacity != 0 ) ? ( slot.getMaxCapacity( ) + nVarMaxCapacity ) : nMaxCapacity;
-                    if ( nNewMaxCapacity < 0 )
-                    {
-                        nNewMaxCapacity = 0;
-                    }
-                    slot.setMaxCapacity( nNewMaxCapacity );
-                    // Need to set also the nb remaining places and the nb potential
-                    // remaining places
-                    // If the slot already exist, the good values will be set at the
-                    // update of the slot with taking the old values
-                    // If it is a new slot, the value set here will be good
-                    slot.setNbRemainingPlaces( nNewMaxCapacity );
-                    slot.setNbPotentialRemainingPlaces( nNewMaxCapacity );
-                }
-                LocalTime previousEndingTime = slot.getEndingTime( );
-                if ( endingTime != null && !endingTime.equals( previousEndingTime ) )
-                {
-                    slot.setEndingTime( endingTime );
-                    slot.setEndingDateTime( slot.getDate( ).atTime( endingTime ) );
-                    bNoApptImpacted = checkNoAppointmentsOnThisSlotOrOnTheSlotsImpacted( slot, previousEndingTime, bShiftSlot );
-                    bEndingTimeHasChanged = true;
-                }
-                if ( ( bEndingTimeHasChanged && !bNoApptImpacted ) || ( bEndingTimeHasChanged && !checkEndingTimeOfSlot( endingTime, slot ) ) )
-                {
-                    addWarning( MESSAGE_ERROR_APPOINTMENT_ON_SLOT, getLocale( ) );
-
-                }
-                else
-                {
-                    if ( dateSlot == null || !dateSlot.isEqual( slot.getDate( ) ) )
-                    {
-                        dateSlot = slot.getDate( );
-                        // The slot is saved: if its day is a closing day, we need to remove it from the table
-                        // closing day so that the slot is not in conflict with the
-                        // definition of the closing days. Not before: a refused modification keeps the day closed
-                        ClosingDayHome.deleteByIdFormAndDateOfClosingDay( slot.getIdForm( ), dateSlot );
-                    }
-                    SlotSafeService.updateSlot( slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
-                    if ( !appointmentsImpacted && slot.getNbPlacesTaken( ) > 0 )
-                    {
-                        appointmentsImpacted = true;
-                    }
-                    AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, String.valueOf( slot.getIdSlot( ) ), getUser( ) ) );
-
-                    if ( slot.getMaxCapacity( ) < slot.getNbPlacesTaken( ) )
-                    {
-                        sbAlert.append( slot.getStartingDateTime( ) );
-                        sbAlert.append( "-" );
-                        sbAlert.append( slot.getEndingDateTime( ) );
-                        sbAlert.append( ", " );
-                    }
-                }
+                slot.setIsOpen( bIsOpen );
+                bOpeningHasChanged = true;
             }
-            finally
+            if ( nVarMaxCapacity != 0 || ( nMaxCapacity >= 0 && nMaxCapacity != slot.getMaxCapacity( ) ) )
             {
-                lock.unlock( );
+                nNewMaxCapacity = ( nVarMaxCapacity != 0 ) ? ( slot.getMaxCapacity( ) + nVarMaxCapacity ) : nMaxCapacity;
+                if ( nNewMaxCapacity < 0 )
+                {
+                    nNewMaxCapacity = 0;
+                }
+                slot.setMaxCapacity( nNewMaxCapacity );
+                // Need to set also the nb remaining places and the nb potential
+                // remaining places
+                // If the slot already exist, the good values will be set at the
+                // update of the slot with taking the old values
+                // If it is a new slot, the value set here will be good
+                slot.setNbRemainingPlaces( nNewMaxCapacity );
+                slot.setNbPotentialRemainingPlaces( nNewMaxCapacity );
+            }
+            LocalTime previousEndingTime = slot.getEndingTime( );
+            if ( endingTime != null && !endingTime.equals( previousEndingTime ) )
+            {
+                slot.setEndingTime( endingTime );
+                slot.setEndingDateTime( slot.getDate( ).atTime( endingTime ) );
+                bNoApptImpacted = checkNoAppointmentsOnThisSlotOrOnTheSlotsImpacted( slot, previousEndingTime, bShiftSlot );
+                bEndingTimeHasChanged = true;
+            }
+            if ( ( bEndingTimeHasChanged && !bNoApptImpacted ) || ( bEndingTimeHasChanged && !checkEndingTimeOfSlot( endingTime, slot ) ) )
+            {
+                addWarning( MESSAGE_ERROR_APPOINTMENT_ON_SLOT, getLocale( ) );
+
+            }
+            else
+            {
+                if ( dateSlot == null || !dateSlot.isEqual( slot.getDate( ) ) )
+                {
+                    dateSlot = slot.getDate( );
+                    // The slot is saved: if its day is a closing day, we need to remove it from the table
+                    // closing day so that the slot is not in conflict with the
+                    // definition of the closing days. Not before: a refused modification keeps the day closed
+                    ClosingDayHome.deleteByIdFormAndDateOfClosingDay( slot.getIdForm( ), dateSlot );
+                }
+                SlotSafeService.updateSlot( slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
+                if ( !appointmentsImpacted && slot.getNbPlacesTaken( ) > 0 )
+                {
+                    appointmentsImpacted = true;
+                }
+                AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, String.valueOf( slot.getIdSlot( ) ), getUser( ) ) );
+
+                if ( slot.getMaxCapacity( ) < slot.getNbPlacesTaken( ) )
+                {
+                    sbAlert.append( slot.getStartingDateTime( ) );
+                    sbAlert.append( "-" );
+                    sbAlert.append( slot.getEndingDateTime( ) );
+                    sbAlert.append( ", " );
+                }
             }
         }
 

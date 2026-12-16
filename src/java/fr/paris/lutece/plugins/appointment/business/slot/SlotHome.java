@@ -76,7 +76,8 @@ public final class SlotHome
     }
 
     /**
-     * Update of the Slot which is specified in parameter
+     * Update of the Slot which is specified in parameter. The places taken are not written; the remaining places change by the difference
+     * between the capacity given and the capacity in the database, in the same statement.
      * 
      * @param slot
      *            The instance of the Slot which contains the data to store
@@ -97,6 +98,7 @@ public final class SlotHome
      */
     public static void delete( int nKey )
     {
+        SlotHoldHome.deleteByIdSlot( nKey );
         _dao.delete( nKey, _plugin );
     }
 
@@ -108,7 +110,7 @@ public final class SlotHome
      */
     public static void deleteByIdForm( int nIdForm )
     {
-
+        SlotHoldHome.deleteByIdForm( nIdForm );
         _dao.deleteByIdForm( nIdForm, _plugin );
     }
 
@@ -237,29 +239,69 @@ public final class SlotHome
     }
 
     /**
-     * Update Potential Remaining Places
-     * 
-     * @param nbPotentialRemainingPlaces
+     * Book places on a slot, see {@link ISlotDAO#bookPlaces(int, int, boolean, String, long, Plugin)}. To be called under the lock of the
+     * slot.
+     *
      * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
+     * @param bOverbookingAllowed
+     *            true to book without guard
+     * @param strToken
+     *            the token whose holds are not counted, null for none
+     * @param lNow
+     *            the instant after which a hold still counts, in epoch milliseconds
+     * @return true if the places are booked
      */
-    public static void updatePotentialRemainingPlaces( int nbPotentialRemainingPlaces, int nIdSlot )
+    public static boolean bookPlaces( int nIdSlot, int nbPlaces, boolean bOverbookingAllowed, String strToken, long lNow )
     {
-
-        _dao.updatePotentialRemainingPlaces( nbPotentialRemainingPlaces, nIdSlot, _plugin );
-
+        return _dao.bookPlaces( nIdSlot, nbPlaces, bOverbookingAllowed, strToken, lNow, _plugin ) == 1;
     }
 
     /**
-     * Reset Potential Remaining Places
-     * 
-     * @param nbPotentialRemainingPlaces
+     * Release places of a slot. To be called under the lock of the slot.
+     *
      * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
      */
-    public static void resetPotentialRemainingPlaces( )
+    public static void releasePlaces( int nIdSlot, int nbPlaces )
     {
+        _dao.releasePlaces( nIdSlot, nbPlaces, _plugin );
+    }
 
-        _dao.resetPotentialRemainingPlaces( _plugin );
+    /**
+     * Change the capacity of a slot by a delta, see {@link ISlotDAO#adjustCapacity(int, int, int, int, long, Plugin)}. To be called under
+     * the lock of the slot.
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nDelta
+     *            the delta
+     * @param nCeiling
+     *            the capacity the slot must not exceed, negative for none
+     * @param nMinFreePlaces
+     *            the free places the slot must have, 0 for no guard
+     * @param lNow
+     *            the instant after which a hold still counts, in epoch milliseconds
+     * @return true if the capacity is changed
+     */
+    public static boolean adjustCapacity( int nIdSlot, int nDelta, int nCeiling, int nMinFreePlaces, long lNow )
+    {
+        return _dao.adjustCapacity( nIdSlot, nDelta, nCeiling, nMinFreePlaces, lNow, _plugin ) == 1;
+    }
 
+    /**
+     * Lock rows of slots until the end of the current transaction, in the order of their ids
+     *
+     * @param listIdSlot
+     *            the ids of the slots, sorted
+     */
+    public static void lockSlots( List<Integer> listIdSlot )
+    {
+        _dao.lockSlots( listIdSlot, _plugin );
     }
 
     /**

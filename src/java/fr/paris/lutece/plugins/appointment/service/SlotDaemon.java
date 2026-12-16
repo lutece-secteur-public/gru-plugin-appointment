@@ -35,15 +35,18 @@ package fr.paris.lutece.plugins.appointment.service;
 
 import fr.paris.lutece.portal.service.daemon.Daemon;
 
+/**
+ * Deletes the places held on the slots whose hold has expired. The potential remaining places of the slots do not wait for it (an
+ * expired hold no longer counts): the daemon only keeps the table small. Idempotent, it may run on every instance.
+ */
 public class SlotDaemon extends Daemon
 {
 
     @Override
     public void run( )
     {
-
-        SlotSafeService.cleanSlotlist( );
-
+        int nbDeleted = SlotSafeService.purgeExpiredHolds( );
+        setLastRunLogs( nbDeleted + " expired hold(s) of places deleted" );
     }
 
 }

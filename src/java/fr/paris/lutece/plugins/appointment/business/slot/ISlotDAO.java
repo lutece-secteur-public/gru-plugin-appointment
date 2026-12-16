@@ -58,7 +58,8 @@ public interface ISlotDAO
     void insert( Slot slot, Plugin plugin );
 
     /**
-     * Update the record in the table
+     * Update the record in the table: dates, opening, specific flag and capacity. The places taken are not written; the remaining places
+     * change by the difference between the capacity given and the capacity in the table, in the same statement.
      * 
      * @param slot
      *            the reference of the Slot
@@ -199,21 +200,67 @@ public interface ISlotDAO
     List<Slot> findByIdAppointment( int nIdAppointment, Plugin plugin );
 
     /**
-     * update Potential Remaining Places
-     * 
-     * @param nbPotentialRemainingPlaces
+     * Book places on a slot: the remaining places decrease, the places taken increase. Unless the overbooking is allowed, the update is
+     * guarded: the remaining places minus the places held by the other tokens must cover the booking.
+     *
      * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
+     * @param bOverbookingAllowed
+     *            true to book without guard
+     * @param strToken
+     *            the token whose holds are not counted (the session that books), null for none
+     * @param lNow
+     *            the instant after which a hold still counts, in epoch milliseconds
      * @param plugin
+     *            the plugin
+     * @return 1 if the places are booked, 0 if the guard failed
      */
-    void updatePotentialRemainingPlaces( int nbPotentialRemainingPlaces, int nIdSlot, Plugin plugin );
+    int bookPlaces( int nIdSlot, int nbPlaces, boolean bOverbookingAllowed, String strToken, long lNow, Plugin plugin );
 
     /**
-     * update the availabilities metrics
-     * 
+     * Release places of a slot (appointment cancelled, deleted or moved): the places taken decrease and the remaining places are computed
+     * from the capacity
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
+     * @param plugin
+     *            the plugin
+     * @return the number of rows updated
+     */
+    int releasePlaces( int nIdSlot, int nbPlaces, Plugin plugin );
+
+    /**
+     * Change the capacity of a slot by a delta, the remaining places with it
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nDelta
+     *            the delta
+     * @param nCeiling
+     *            the capacity the slot must not exceed, negative for none
+     * @param nMinFreePlaces
+     *            the free places (remaining places minus the places held) the slot must have, 0 for no guard
+     * @param lNow
+     *            the instant after which a hold still counts, in epoch milliseconds
+     * @param plugin
+     *            the plugin
+     * @return 1 if the capacity is changed, 0 if a guard failed
+     */
+    int adjustCapacity( int nIdSlot, int nDelta, int nCeiling, int nMinFreePlaces, long lNow, Plugin plugin );
+
+    /**
+     * Lock rows of slots until the end of the current transaction, in the order of their ids
+     *
+     * @param listIdSlot
+     *            the ids of the slots, sorted
      * @param plugin
      *            the plugin
      */
-    void resetPotentialRemainingPlaces( Plugin plugin );
+    void lockSlots( List<Integer> listIdSlot, Plugin plugin );
 
     /**
      * Return the specific slot dates from the form

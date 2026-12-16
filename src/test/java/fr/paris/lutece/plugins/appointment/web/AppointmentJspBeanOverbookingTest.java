@@ -46,6 +46,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import fr.paris.lutece.plugins.appointment.business.SlotTest;
+import fr.paris.lutece.plugins.appointment.business.slot.Slot;
+import fr.paris.lutece.plugins.appointment.business.slot.SlotHold;
+import fr.paris.lutece.plugins.appointment.business.slot.SlotHoldHome;
 import fr.paris.lutece.plugins.appointment.service.FormService;
 import fr.paris.lutece.plugins.appointment.service.FormServiceTest;
 import fr.paris.lutece.plugins.appointment.service.SlotService;
@@ -92,7 +95,13 @@ public class AppointmentJspBeanOverbookingTest extends LuteceTestCase
         // At least two days ahead: the form asks for 30 hours before an appointment, a Tuesday seen from a Monday is too close
         LocalDateTime start = LocalDate.now( ).plusDays( 2 ).with( TemporalAdjusters.next( DayOfWeek.TUESDAY ) ).atTime( LocalTime.of( 10, 0 ) );
         // The only place is held by the session of another user
-        SlotService.saveSlot( SlotTest.buildSlot( _nIdForm, start, start.plusMinutes( 30 ), 1, 0, 0, 1, Boolean.TRUE, Boolean.TRUE ) );
+        Slot slot = SlotService.saveSlot( SlotTest.buildSlot( _nIdForm, start, start.plusMinutes( 30 ), 1, 1, 0, 1, Boolean.TRUE, Boolean.TRUE ) );
+        SlotHold hold = new SlotHold( );
+        hold.setIdSlot( slot.getIdSlot( ) );
+        hold.setNbPlaces( 1 );
+        hold.setToken( "another-session" );
+        hold.setExpiresAt( System.currentTimeMillis( ) + 3_600_000L );
+        SlotHoldHome.create( hold );
 
         MockHttpServletRequest request = new MockHttpServletRequest( );
         AdminUser user = new AdminUser( );

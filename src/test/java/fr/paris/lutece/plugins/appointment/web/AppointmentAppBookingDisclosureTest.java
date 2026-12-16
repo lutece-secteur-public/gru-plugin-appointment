@@ -143,7 +143,7 @@ public class AppointmentAppBookingDisclosureTest extends LuteceTestCase
         // what the change of date does: its appointment of the session holds the place of the new slot
         AppointmentDTO appointment = new AppointmentDTO( );
         appointment.setIdForm( nIdForm );
-        assertTrue( AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), appointment, 1 ) != null );
+        assertTrue( AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), appointment, 1 ) );
         setAppField( "_notValidatedAppointment", appointment );
         assertEquals( 0, SlotService.findSlotById( slot.getIdSlot( ) ).getNbPotentialRemainingPlaces( ) );
 

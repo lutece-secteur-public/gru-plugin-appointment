@@ -79,7 +79,6 @@ import fr.paris.lutece.plugins.appointment.business.planning.WeekDefinition;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.exception.AppointmentSavedException;
-import fr.paris.lutece.plugins.appointment.exception.SlotEditTaskExpiredTimeException;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
 import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResponseService;
@@ -284,7 +283,6 @@ public class AppointmentApp extends MVCApplication
 
     // Errors
     private static final String ERROR_MESSAGE_SLOT_FULL = "appointment.message.error.slotFull";
-    private static final String ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME = "appointment.message.error.appointment.edit.expired.time";
     private static final String ERROR_MESSAGE_CAPTCHA = "portal.admin.message.wrongCaptcha";
     private static final String ERROR_MESSAGE_NB_MIN_DAYS_BETWEEN_TWO_APPOINTMENTS = "appointment.validation.appointment.NbMinDaysBetweenTwoAppointments.error";
     private static final String ERROR_MESSAGE_NB_MAX_APPOINTMENTS_ON_A_PERIOD = "appointment.validation.appointment.NbMaxAppointmentsOnAPeriod.error";
@@ -830,7 +828,7 @@ public class AppointmentApp extends MVCApplication
 
                 // Need to check competitive access
                 // May be the slot is already taken at the same time
-                if ( !bTestSecondAttempt && !bSlotsHeld && slot.getNbPotentialRemainingPlaces( ) == 0 )
+                if ( !bTestSecondAttempt && !bSlotsHeld && slot.getNbPotentialRemainingPlaces( ) <= 0 )
                 {
                     _notValidatedAppointment = null;
                     addError( ERROR_MESSAGE_SLOT_FULL, getLocale( request ) );
@@ -1041,7 +1039,7 @@ public class AppointmentApp extends MVCApplication
             additionalParameters.put( PARAMETER_IS_MODIFICATION, String.valueOf( Boolean.TRUE ) );
             return redirect( request, VIEW_APPOINTMENT_FORM, additionalParameters );
         }
-        // The places held since the display of the form are kept; when they are no longer held (timer over, or not held because of the cap
+        // The places held since the display of the form are kept; when they are no longer held (hold expired, or not held because of the cap
         // of the client address) they are held now, if the slots still have them. A multi-slot appointment (nbPlacesToTake) books one place
         // on each of its consecutive slots: its number is the number of slots
         if ( AppointmentUtilities.holdSlotsInSession( request, _notValidatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ), _setHeldSlots,
@@ -1172,11 +1170,6 @@ public class AppointmentApp extends MVCApplication
         {
 
             addError( ERROR_MESSAGE_SLOT_FULL, getLocale( request ) );
-            return redirectToCalendar( request, _validatedAppointment.getIdForm( ) );
-        }
-        catch( SlotEditTaskExpiredTimeException e )
-        {
-            addError( ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME, getLocale( request ) );
             return redirectToCalendar( request, _validatedAppointment.getIdForm( ) );
         }
         catch( AppointmentSavedException e )
@@ -1433,7 +1426,7 @@ public class AppointmentApp extends MVCApplication
                 _appointmentForm = FormService.buildAppointmentForm( nIdForm, reservationRule );
                 bool = false;
             }
-            AppointmentUtilities.putTimerInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
+            AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
         }
 
         if ( _validatedAppointment.getNbMaxPotentialBookedSeats( ) == 0 )

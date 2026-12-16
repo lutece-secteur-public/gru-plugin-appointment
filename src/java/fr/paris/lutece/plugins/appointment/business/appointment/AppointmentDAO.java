@@ -81,7 +81,7 @@ public class AppointmentDAO implements IAppointmentDAO
     private static final String SQL_QUERY_SELECT_BY_FILTER = "SELECT "
             + " app.id_appointment, app.reference, app.nb_places, app.is_cancelled, app.id_action_cancelled, app.id_action_reported, app.notification, app.id_admin_user, app.admin_access_code_create, app.id_user, app.date_appointment_create, "
             + " user.id_user, user.guid, user.first_name, user.last_name, user.email, user.phone_number, "
-            + " slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_potential_remaining_places, slot.nb_places_taken, slot.id_form "
+            + " slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_remaining_places, slot.nb_places_taken, slot.id_form "
             + " FROM appointment_appointment app " + "INNER JOIN appointment_user user ON app.id_user = user.id_user "
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
             + " INNER JOIN appointment_slot slot ON app_slot.id_slot = slot.id_slot WHERE id_form != 0";
@@ -100,7 +100,7 @@ public class AppointmentDAO implements IAppointmentDAO
 
     private static final String SQL_QUERY_SELECT_BY_EMAIL_AND_CATEGORY = " Select app.id_appointment, app.reference, app.nb_places, app.is_cancelled, app.id_action_cancelled, app.id_action_reported, app.notification, app.id_admin_user, app.admin_access_code_create, app.id_user, app.date_appointment_create,  "
             + "user.id_user, user.guid, user.first_name, user.last_name, user.email, user.phone_number, "
-            + "slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_potential_remaining_places, slot.nb_places_taken, slot.id_form "
+            + "slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_remaining_places, slot.nb_places_taken, slot.id_form "
             + "from appointment_appointment app JOIN appointment_appointment_slot appSlot ON app.id_appointment = appSlot.id_appointment "
             + "JOIN appointment_user user ON user.id_user = app.id_user and user.email = ? " + "JOIN appointment_slot slot ON slot.id_slot = appSlot.id_slot "
             + "JOIN appointment_form form ON form.id_form = slot.id_form "
@@ -772,7 +772,8 @@ public class AppointmentDAO implements IAppointmentDAO
     }
 
     /**
-     * Build an Slot business object from the resultset
+     * Build an Slot business object from the resultset. The queries of this DAO read the remaining places as potential remaining places
+     * (the places held on the slot are not counted): SlotHome gives the potential remaining places of a slot.
      *
      * @param daoUtil
      *            the prepare statement util object

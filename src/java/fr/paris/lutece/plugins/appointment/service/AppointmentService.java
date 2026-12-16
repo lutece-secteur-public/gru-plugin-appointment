@@ -404,9 +404,12 @@ public final class AppointmentService
      */
     public static void deleteAppointment( int nIdAppointment )
     {
+        Appointment appointmentRead = AppointmentHome.findByPrimaryKey( nIdAppointment );
         TransactionManager.beginTransaction( AppointmentPlugin.getPlugin( ) );
         try
         {
+            // The slots are locked before the appointment is read again: a concurrent cancellation or deletion is seen
+            SlotSafeService.lockSlots( appointmentRead.getListAppointmentSlot( ).stream( ).map( AppointmentSlot::getIdSlot ).collect( Collectors.toList( ) ) );
             Appointment appointmentToDelete = AppointmentHome.findByPrimaryKey( nIdAppointment );
             deleteWorkflowResource( nIdAppointment );
             if ( !appointmentToDelete.getIsCancelled( ) )
@@ -414,7 +417,7 @@ public final class AppointmentService
                 for ( AppointmentSlot appSlot : appointmentToDelete.getListAppointmentSlot( ) )
                 {
                     // Need to update the nb remaining places of the related slot
-                    SlotSafeService.updateRemaningPlacesWithAppointmentMovedDeletedOrCanceled( appSlot.getNbPlaces( ), appSlot.getIdSlot( ) );
+                    SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) );
                 }
 
             }
@@ -555,18 +558,20 @@ public final class AppointmentService
     public static void updateAppointment( Appointment appointment )
     {
         boolean statusUpdated = false;
-        // Get the old appointment in db
-        Appointment oldAppointment = AppointmentService.findAppointmentById( appointment.getIdAppointment( ) );
-        // If the update concerns a cancellation of the appointment
+        Appointment appointmentRead = AppointmentService.findAppointmentById( appointment.getIdAppointment( ) );
         TransactionManager.beginTransaction( AppointmentPlugin.getPlugin( ) );
         try
         {
+            // The slots are locked before the old appointment is read again: two concurrent cancellations release the places once
+            SlotSafeService.lockSlots( appointmentRead.getListAppointmentSlot( ).stream( ).map( AppointmentSlot::getIdSlot ).collect( Collectors.toList( ) ) );
+            Appointment oldAppointment = AppointmentService.findAppointmentById( appointment.getIdAppointment( ) );
+            // If the update concerns a cancellation of the appointment
             if ( !oldAppointment.getIsCancelled( ) && appointment.getIsCancelled( ) )
             {
                 for ( AppointmentSlot appSlot : oldAppointment.getListAppointmentSlot( ) )
                 {
                     // Need to update the nb remaining places of the related slot
-                    SlotSafeService.updateRemaningPlacesWithAppointmentMovedDeletedOrCanceled( appSlot.getNbPlaces( ), appSlot.getIdSlot( ) );
+                    SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) );
                 }
                 statusUpdated = true;
             }
@@ -576,7 +581,7 @@ public final class AppointmentService
                     for ( AppointmentSlot appSlot : oldAppointment.getListAppointmentSlot( ) )
                     {
                         // Need to update the nb remaining places of the related slot
-                        SlotSafeService.updateRemaningPlacesWithAppointmentReactivated( appSlot.getNbPlaces( ), appSlot.getIdSlot( ) );
+                        SlotSafeService.bookPlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ), true );
                     }
                     statusUpdated = true;
                 }

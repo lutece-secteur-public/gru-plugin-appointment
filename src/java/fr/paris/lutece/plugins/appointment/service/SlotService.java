@@ -531,7 +531,6 @@ public final class SlotService
 
         for ( Slot slotToDelete : listSlotToDelete )
         {
-            SlotSafeService.removeSlotInMemory( slotToDelete.getIdSlot( ) );
             SlotHome.delete( slotToDelete.getIdSlot( ) );
             CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new SlotEvent( slotToDelete ) );
         }
@@ -547,7 +546,6 @@ public final class SlotService
     public static void deleteSlot( Slot slot )
     {
         int nIdSlot = slot.getIdSlot( );
-        SlotSafeService.removeSlotInMemory( nIdSlot );
         SlotHome.delete( nIdSlot );
         CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new SlotEvent( slot ) );
     }

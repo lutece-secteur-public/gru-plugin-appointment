@@ -45,7 +45,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.locks.Lock;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -986,17 +985,8 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         SlotService.deleteListSlots( listslotImpactedWithoutAppointments );
         for ( Slot slotImpacted : listSlotsImpactedWithAppointments )
         {
-            Lock lock = SlotSafeService.getLockOnSlot( slotImpacted.getIdSlot( ) );
-            lock.lock( );
-            try
-            {
-                slotImpacted = updateRemainingPlaces( slotImpacted, bMaxCapacityHasChanged, nMaxCapacity, bOpeningHasChanged, bIsOpen );
-                SlotSafeService.updateSlot( slotImpacted );
-            }
-            finally
-            {
-                lock.unlock( );
-            }
+            slotImpacted = updateRemainingPlaces( slotImpacted, bMaxCapacityHasChanged, nMaxCapacity, bOpeningHasChanged, bIsOpen );
+            SlotSafeService.updateSlot( slotImpacted );
         }
     }
 
@@ -1030,38 +1020,29 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             bOpeningHasChanged = false;
             bMaxCapacityHasChanged = false;
 
-            Lock lock = SlotSafeService.getLockOnSlot( slotImpacted.getIdSlot( ) );
-            lock.lock( );
-            try
+            // The new capacity of this slot: the variation applies to the capacity of each slot
+            int nNewMaxCapacity = nMaxCapacity;
+            if ( ( nMaxCapacity != -1 && slotImpacted.getMaxCapacity( ) != nMaxCapacity ) )
             {
-                // The new capacity of this slot: the variation applies to the capacity of each slot
-                int nNewMaxCapacity = nMaxCapacity;
-                if ( ( nMaxCapacity != -1 && slotImpacted.getMaxCapacity( ) != nMaxCapacity ) )
+
+                bMaxCapacityHasChanged = true;
+            }
+            else
+                if ( nVarMaxCapacity != 0 )
                 {
 
+                    nNewMaxCapacity = ( slotImpacted.getMaxCapacity( ) + nVarMaxCapacity ) >= 0 ? ( slotImpacted.getMaxCapacity( ) + nVarMaxCapacity ) : 0;
                     bMaxCapacityHasChanged = true;
+
                 }
-                else
-                    if ( nVarMaxCapacity != 0 )
-                    {
-
-                        nNewMaxCapacity = ( slotImpacted.getMaxCapacity( ) + nVarMaxCapacity ) >= 0 ? ( slotImpacted.getMaxCapacity( ) + nVarMaxCapacity ) : 0;
-                        bMaxCapacityHasChanged = true;
-
-                    }
-                if ( bStateHasChanged && slotImpacted.getIsOpen( ) != bIsOpen )
-                {
-
-                    bOpeningHasChanged = true;
-                    binfoOpeningHasChanged = true;
-                }
-                slotImpacted = updateRemainingPlaces( slotImpacted, bMaxCapacityHasChanged, nNewMaxCapacity, bOpeningHasChanged, bIsOpen );
-                SlotSafeService.updateSlot( slotImpacted );
-            }
-            finally
+            if ( bStateHasChanged && slotImpacted.getIsOpen( ) != bIsOpen )
             {
-                lock.unlock( );
+
+                bOpeningHasChanged = true;
+                binfoOpeningHasChanged = true;
             }
+            slotImpacted = updateRemainingPlaces( slotImpacted, bMaxCapacityHasChanged, nNewMaxCapacity, bOpeningHasChanged, bIsOpen );
+            SlotSafeService.updateSlot( slotImpacted );
         }
         // Get the slot whith appointment (the appointments that are not
         // cancelled)

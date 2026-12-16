@@ -33,25 +33,22 @@
  */
 package fr.paris.lutece.plugins.appointment.service;
 
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -65,11 +62,13 @@ import fr.paris.lutece.plugins.appointment.business.planning.WorkingDay;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Period;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
+import fr.paris.lutece.plugins.appointment.business.slot.SlotHold;
+import fr.paris.lutece.plugins.appointment.business.slot.SlotHoldHome;
 import fr.paris.lutece.plugins.appointment.business.slot.SlotHome;
 import fr.paris.lutece.plugins.appointment.business.user.User;
 import fr.paris.lutece.plugins.appointment.exception.AppointmentSavedException;
-import fr.paris.lutece.plugins.appointment.exception.SlotEditTaskExpiredTimeException;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
+import fr.paris.lutece.plugins.appointment.service.AppointmentUtilities.HoldResult;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentDateChangedEvent;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvent;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentWorkflowActionEvent;
@@ -77,25 +76,43 @@ import fr.paris.lutece.plugins.appointment.service.event.SlotEvent;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEndingTimeChangedEvent;
-import fr.paris.lutece.plugins.appointment.service.lock.SlotEditTask;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
 import fr.paris.lutece.plugins.genericattributes.business.Response;
 import fr.paris.lutece.plugins.genericattributes.business.ResponseHome;
 import fr.paris.lutece.plugins.workflowcore.exception.ResourceWorkflowLockedException;
 import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.service.admin.AdminUserService;
+import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.AppLogService;
+import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
 import fr.paris.lutece.portal.web.l10n.LocaleService;
 import fr.paris.lutece.util.sql.TransactionManager;
 import jakarta.enterprise.inject.spi.CDI;
 
+/**
+ * Operations on the places of the slots, safe on several instances sharing one database.
+ * <p>
+ * Every operation on the counters of slots follows one protocol: a transaction (READ COMMITTED, {@link TransactionManager}), a lock of
+ * the rows of all the slots it touches in the order of their ids ({@code SELECT ... ORDER BY id_slot FOR UPDATE}), then guarded relative
+ * updates (a booking is refused when its update changes no row), then the commit. A transaction refused by the database (SQLState class
+ * 40: deadlock, serialization failure) is tried once more when it is not nested in a transaction of the caller.
+ * </p>
+ * <p>
+ * The places held while a booking form is filled in are rows of appointment_slot_hold, written under the lock of their slot and counted
+ * by the potential remaining places of the slot until they expire. Their instants are epoch milliseconds of the JVM.
+ * </p>
+ * <p>
+ * The workflow of a new appointment, and the events, run after the commit: no other system sees an appointment that is not saved. When
+ * the workflow fails, the appointment is kept and the error is logged.
+ * </p>
+ */
 public final class SlotSafeService
 {
-
-    private static final ConcurrentMap<Integer, Lock> _listSlot = new ConcurrentHashMap<>( );
-    private static final ConcurrentMap<Integer, Object> _lockFormId = new ConcurrentHashMap<>( );
+    private static final String SQL_STATE_CLASS_TRANSACTION_ROLLBACK = "40";
+    private static final int DEFAULT_HOLD_MINUTES = 1;
+    private static final long MILLIS_PER_MINUTE = 60_000L;
 
     /**
      * Private constructor - this class does not need to be instantiated
@@ -105,86 +122,143 @@ public final class SlotSafeService
     }
 
     /**
-     * Get the slot in memory
-     * 
-     * @return Map of slot
+     * Work done under the locks of slots
+     *
+     * @param <T>
+     *            the type of the result
      */
-    public static Map<Integer, Lock> getListSlotInMemory( )
+    @FunctionalInterface
+    private interface SlotWork<T>
     {
-
-        return _listSlot;
+        /**
+         * Do the work
+         *
+         * @param lNow
+         *            the instant of the work, in epoch milliseconds
+         * @return the result
+         */
+        T run( long lNow );
     }
 
     /**
-     * get lock for slot
-     * 
-     * @param nIdSlot
-     *            the Id Slot
-     * @return return the lock
+     * Run a work in a transaction, under the locks of slots taken in the order of their ids. An exception rolls the transaction back and
+     * is thrown again; a transaction refused by the database is tried once more when it is not nested in a transaction of the caller.
+     *
+     * @param <T>
+     *            the type of the result
+     * @param collIdSlot
+     *            the ids of the slots to lock
+     * @param work
+     *            the work
+     * @return the result of the work
      */
-    public static Lock getLockOnSlot( int nIdSlot )
+    private static <T> T runUnderSlotLocks( Collection<Integer> collIdSlot, SlotWork<T> work )
     {
-        if ( nIdSlot == 0 )
+        Plugin plugin = AppointmentPlugin.getPlugin( );
+        boolean bNested = TransactionManager.getCurrentTransaction( plugin ) != null;
+        List<Integer> listIdSlot = new ArrayList<>( new TreeSet<>( collIdSlot ) );
+        listIdSlot.removeIf( nIdSlot -> nIdSlot == null || nIdSlot <= 0 );
+        int nAttempt = 1;
+        while ( true )
         {
-            return new ReentrantLock( );
+            TransactionManager.beginTransaction( plugin );
+            try
+            {
+                SlotHome.lockSlots( listIdSlot );
+                T result = work.run( System.currentTimeMillis( ) );
+                TransactionManager.commitTransaction( plugin );
+                return result;
+            }
+            catch( RuntimeException e )
+            {
+                TransactionManager.rollBack( plugin );
+                if ( nAttempt == 1 && !bNested && isTransactionRollback( e ) )
+                {
+                    AppLogService.info( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
+                    nAttempt++;
+                }
+                else
+                {
+                    throw e;
+                }
+            }
         }
-        _listSlot.putIfAbsent( nIdSlot, new ReentrantLock( ) );
-        return _listSlot.get( nIdSlot );
     }
 
     /**
-     * remove slot in map memory
-     * 
-     * @param nIdSlot
-     *            the Id Slot
+     * Tell whether an exception comes from a transaction rolled back by the database (SQLState class 40: deadlock, serialization failure)
+     *
+     * @param e
+     *            the exception
+     * @return true if so
      */
-    public static void removeSlotInMemory( int nIdSlot )
+    static boolean isTransactionRollback( Throwable e )
     {
-
-        _listSlot.remove( nIdSlot );
+        for ( Throwable cause = e; cause != null; cause = ( cause.getCause( ) == cause ) ? null : cause.getCause( ) )
+        {
+            if ( cause instanceof SQLException )
+            {
+                String strSqlState = ( (SQLException) cause ).getSQLState( );
+                if ( strSqlState != null && strSqlState.startsWith( SQL_STATE_CLASS_TRANSACTION_ROLLBACK ) )
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**
-     * get lock for form
-     * 
-     * @param nIdform
-     *            Id from
-     * @return return lock
+     * Lock the rows of slots until the end of the current transaction, in the order of their ids. To be called in a transaction of the caller
+     * that then changes the counters of these slots, before any other lock.
+     *
+     * @param collIdSlot
+     *            the ids of the slots
      */
-    private static Object getLockOnForm( int nIdform )
+    public static void lockSlots( Collection<Integer> collIdSlot )
     {
-        _lockFormId.putIfAbsent( nIdform, new Object( ) );
-        return _lockFormId.get( nIdform );
+        List<Integer> listIdSlot = new ArrayList<>( new TreeSet<>( collIdSlot ) );
+        listIdSlot.removeIf( nIdSlot -> nIdSlot == null || nIdSlot <= 0 );
+        SlotHome.lockSlots( listIdSlot );
     }
 
     /**
-     * Create slot
+     * Create slot. When the slot has been created at the same time by another request (unique index on the form and the starting date
+     * time), the slot created is returned.
      * 
      * @param slot
-     * @return slot
+     *            the slot to create
+     * @return slot the slot created
      */
     public static Slot createSlot( Slot slot )
     {
-        Object formLock = getLockOnForm( slot.getIdForm( ) );
-        synchronized( formLock )
+        HashMap<LocalDateTime, Slot> slotInDbMap = SlotService.buildMapSlotsByIdFormAndDateRangeWithDateForKey( slot.getIdForm( ), slot.getStartingDateTime( ),
+                slot.getEndingDateTime( ) );
+        if ( !slotInDbMap.isEmpty( ) )
         {
-            Slot slotSaved = null;
-            HashMap<LocalDateTime, Slot> slotInDbMap = SlotService.buildMapSlotsByIdFormAndDateRangeWithDateForKey( slot.getIdForm( ),
-                    slot.getStartingDateTime( ), slot.getEndingDateTime( ) );
-            if ( !slotInDbMap.isEmpty( ) )
-            {
-                slotSaved = slotInDbMap.get( slot.getStartingDateTime( ) );
-            }
-            else
-            {
-
-                slotSaved = SlotHome.create( slot );
-                CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
-            }
-
-            return slotSaved;
-
+            return slotInDbMap.get( slot.getStartingDateTime( ) );
         }
+        try
+        {
+            SlotHome.create( slot );
+        }
+        catch( AppException e )
+        {
+            // In a transaction of the caller, the failed statement may have aborted the transaction (PostgreSQL): nothing to recover
+            Slot slotCreated = ( TransactionManager.getCurrentTransaction( AppointmentPlugin.getPlugin( ) ) == null )
+                    ? SlotService.buildMapSlotsByIdFormAndDateRangeWithDateForKey( slot.getIdForm( ), slot.getStartingDateTime( ), slot.getEndingDateTime( ) )
+                            .get( slot.getStartingDateTime( ) )
+                    : null;
+            if ( slotCreated == null )
+            {
+                throw e;
+            }
+            AppLogService.debug( "Slot of the form {} starting at {} created by another request", slot.getIdForm( ), slot.getStartingDateTime( ) );
+            return slotCreated;
+        }
+        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.CREATE ) )
+                .fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
+        return slot;
     }
 
     /**
@@ -213,23 +287,16 @@ public final class SlotSafeService
                 .collect( Collectors.toList( ) );
         for ( Slot slot : listSlot )
         {
-            if ( !lace )
+            if ( !lace || index % 2 == 0 )
             {
                 incrementMaxCapacity( nIncrementingValue, slot );
             }
-            else
-            {
-                if ( index % 2 == 0 )
-                {
-                    incrementMaxCapacity( nIncrementingValue, slot );
-                }
-                index++;
-            }
+            index++;
         }
     }
 
     /**
-     * Incrementing max capacity
+     * Incrementing max capacity, without guard (the slot may be overbooked)
      * 
      * @param nIncrementingValue
      *            the incrementing value
@@ -238,179 +305,387 @@ public final class SlotSafeService
      */
     private static void incrementMaxCapacity( int nIncrementingValue, Slot slot )
     {
-        Slot editSlot = null;
-
-        if ( slot.getIdSlot( ) == 0 )
+        Slot editSlot = ( slot.getIdSlot( ) == 0 ) ? createSlot( slot ) : slot;
+        if ( editSlot == null )
         {
-            editSlot = createSlot( slot );
+            return;
+        }
+        int nIdSlot = editSlot.getIdSlot( );
+        runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> {
+            SlotHome.adjustCapacity( nIdSlot, nIncrementingValue, -1, 0, lNow );
+            updateIsSpecific( nIdSlot );
+            return null;
+        } );
+        fireSlotUpdated( nIdSlot );
+    }
+
+    /**
+     * Change the capacity of a slot by a delta, guarded: a capacity raised stays at most the ceiling, a capacity lowered keeps the places
+     * booked and the places held (the slot must have as many free places as the places closed).
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nDelta
+     *            the delta
+     * @param nCeiling
+     *            the capacity the slot must not exceed when it is raised, negative for none
+     * @return true if the capacity is changed, false if a guard failed
+     */
+    public static boolean adjustCapacity( int nIdSlot, int nDelta, int nCeiling )
+    {
+        return adjustCapacity( Collections.singletonList( nIdSlot ), nDelta, nCeiling );
+    }
+
+    /**
+     * Change the capacity of slots by a delta, all or none, see {@link #adjustCapacity(int, int, int)}
+     *
+     * @param collIdSlot
+     *            the ids of the slots
+     * @param nDelta
+     *            the delta
+     * @param nCeiling
+     *            the capacity the slots must not exceed when it is raised, negative for none
+     * @return true if the capacity of every slot is changed, false (and nothing is changed) if a guard failed on one of them
+     */
+    public static boolean adjustCapacity( Collection<Integer> collIdSlot, int nDelta, int nCeiling )
+    {
+        Set<Integer> setIdSlot = new TreeSet<>( collIdSlot );
+        if ( nDelta == 0 || setIdSlot.isEmpty( ) )
+        {
+            return true;
+        }
+        try
+        {
+            runUnderSlotLocks( setIdSlot, lNow -> {
+                for ( Integer nIdSlot : setIdSlot )
+                {
+                    if ( !SlotHome.adjustCapacity( nIdSlot, nDelta, ( nDelta > 0 ) ? nCeiling : -1, ( nDelta < 0 ) ? -nDelta : 0, lNow ) )
+                    {
+                        throw new SlotFullException( "Capacity of the slot " + nIdSlot + " not changed by " + nDelta );
+                    }
+                    updateIsSpecific( nIdSlot );
+                }
+                return null;
+            } );
+        }
+        catch( SlotFullException e )
+        {
+            AppLogService.debug( e.getMessage( ) );
+            return false;
+        }
+        setIdSlot.forEach( SlotSafeService::fireSlotUpdated );
+        return true;
+    }
+
+    /**
+     * Update the specific flag of a slot after a change of its capacity
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     */
+    private static void updateIsSpecific( int nIdSlot )
+    {
+        Slot slot = SlotHome.findByPrimaryKey( nIdSlot );
+        if ( slot != null )
+        {
+            boolean bIsSpecific = SlotService.isSpecificSlot( slot );
+            if ( bIsSpecific != slot.getIsSpecific( ) )
+            {
+                slot.setIsSpecific( bIsSpecific );
+                SlotHome.update( slot );
+            }
+        }
+    }
+
+    /**
+     * Release the places of an appointment cancelled, deleted or moved out of a slot. The places taken decrease, the remaining places are
+     * computed from the capacity of the slot (an overbooked slot stays overbooked).
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
+     */
+    public static void releasePlaces( int nIdSlot, int nbPlaces )
+    {
+        runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> {
+            SlotHome.releasePlaces( nIdSlot, nbPlaces );
+            return null;
+        } );
+    }
+
+    /**
+     * Book places on a slot outside of a new appointment (a cancelled appointment reactivated)
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nbPlaces
+     *            the number of places
+     * @param bOverbookingAllowed
+     *            true to book even when the slot has no free place
+     * @return true if the places are booked
+     */
+    public static boolean bookPlaces( int nIdSlot, int nbPlaces, boolean bOverbookingAllowed )
+    {
+        return runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> SlotHome.bookPlaces( nIdSlot, nbPlaces, bOverbookingAllowed, null, lNow ) );
+    }
+
+    /**
+     * Hold the places of the slots of an appointment for a token while its form is filled in, under the locks of the slots. Each slot holds
+     * its potential remaining places (remaining places minus the places held by the others), at most the max people per appointment; the
+     * number of places offered to the appointment is updated as before the holds were stored in the database.
+     *
+     * @param appointmentDTO
+     *            the appointment, with its slots; its max potential booked seats are updated
+     * @param nMaxPeoplePerAppointment
+     *            the max people per appointment
+     * @param strToken
+     *            the token of the session
+     * @param strUserKey
+     *            the key of the signed-in user, null for an anonymous visitor
+     * @param strClientIp
+     *            the address of the client
+     * @param nMaxPlacesPerIp
+     *            the cap of the places held by the anonymous visitors of the address, 0 for no cap
+     * @param bReplace
+     *            true to give back first every place held by the token and by the user (one appointment at a time), false to give back only
+     *            the places the token holds on these slots
+     * @return HELD, FULL when a slot has no potential remaining place (nothing held), NOT_HELD when the cap of the address is reached
+     *         (nothing held)
+     */
+    public static HoldResult holdPlaces( AppointmentDTO appointmentDTO, int nMaxPeoplePerAppointment, String strToken, String strUserKey,
+            String strClientIp, int nMaxPlacesPerIp, boolean bReplace )
+    {
+        List<Integer> listIdSlot = appointmentDTO.getSlot( ).stream( ).map( Slot::getIdSlot ).collect( Collectors.toList( ) );
+        long lHoldMillis = AppPropertiesService.getPropertyInt( AppointmentUtilities.PROPERTY_DEFAULT_EXPIRED_TIME_EDIT_APPOINTMENT, DEFAULT_HOLD_MINUTES )
+                * MILLIS_PER_MINUTE;
+        return runUnderSlotLocks( listIdSlot, lNow -> {
+            if ( bReplace )
+            {
+                SlotHoldHome.deleteByToken( strToken );
+                if ( strUserKey != null )
+                {
+                    SlotHoldHome.deleteByUserKey( strUserKey );
+                }
+            }
+            else
+            {
+                listIdSlot.forEach( nIdSlot -> SlotHoldHome.deleteByTokenAndIdSlot( strToken, nIdSlot ) );
+            }
+            int nOfferedSeats = appointmentDTO.getNbMaxPotentialBookedSeats( );
+            for ( Integer nIdSlot : listIdSlot )
+            {
+                Slot slot = SlotHome.findByPrimaryKey( nIdSlot );
+                if ( slot == null || slot.getNbPotentialRemainingPlaces( ) <= 0 )
+                {
+                    listIdSlot.forEach( nId -> SlotHoldHome.deleteByTokenAndIdSlot( strToken, nId ) );
+                    appointmentDTO.setNbMaxPotentialBookedSeats( 0 );
+                    return HoldResult.FULL;
+                }
+                int nbPlaces = Math.min( slot.getNbPotentialRemainingPlaces( ), nMaxPeoplePerAppointment );
+                SlotHold slotHold = new SlotHold( );
+                slotHold.setIdSlot( nIdSlot );
+                slotHold.setNbPlaces( nbPlaces );
+                slotHold.setToken( strToken );
+                slotHold.setUserKey( strUserKey );
+                slotHold.setClientIp( strClientIp );
+                slotHold.setExpiresAt( lNow + lHoldMillis );
+                SlotHoldHome.create( slotHold );
+                nOfferedSeats = Math.min( nbPlaces + nOfferedSeats, nMaxPeoplePerAppointment );
+            }
+            if ( strUserKey == null && nMaxPlacesPerIp > 0 && SlotHoldHome.sumActivePlacesOfAnonymousClientIp( strClientIp, lNow ) > nMaxPlacesPerIp )
+            {
+                listIdSlot.forEach( nId -> SlotHoldHome.deleteByTokenAndIdSlot( strToken, nId ) );
+                return HoldResult.NOT_HELD;
+            }
+            appointmentDTO.setNbMaxPotentialBookedSeats( nOfferedSeats );
+            return HoldResult.HELD;
+        } );
+    }
+
+    /**
+     * Give back the places held by a token on slots
+     *
+     * @param strToken
+     *            the token
+     * @param collIdSlot
+     *            the ids of the slots, null for all the slots
+     */
+    public static void releaseHold( String strToken, Collection<Integer> collIdSlot )
+    {
+        if ( strToken == null )
+        {
+            return;
+        }
+        if ( collIdSlot == null )
+        {
+            SlotHoldHome.deleteByToken( strToken );
         }
         else
         {
-            editSlot = slot;
+            collIdSlot.forEach( nIdSlot -> SlotHoldHome.deleteByTokenAndIdSlot( strToken, nIdSlot ) );
         }
-        Lock lock = getLockOnSlot( editSlot.getIdSlot( ) );
-        lock.lock( );
-        try
-        {
-            editSlot = SlotService.findSlotById( editSlot.getIdSlot( ) );
-
-            editSlot.setMaxCapacity( editSlot.getMaxCapacity( ) + nIncrementingValue );
-            editSlot.setNbPotentialRemainingPlaces( editSlot.getNbPotentialRemainingPlaces( ) + nIncrementingValue );
-            editSlot.setNbRemainingPlaces( editSlot.getNbRemainingPlaces( ) + nIncrementingValue );
-            editSlot.setIsSpecific( SlotService.isSpecificSlot( editSlot ) );
-            saveSlot( editSlot );
-        }
-        finally
-        {
-
-            lock.unlock( );
-        }
-
     }
 
     /**
-     * Update potential remaining places
-     * 
-     * @param task
-     *            the task timer
-     */
-    public static Slot incrementPotentialRemainingPlaces( SlotEditTask task )
-    {
-        Lock lock = getLockOnSlot( task.getIdSlot( ) );
-        Slot slot;
-        lock.lock( );
-        try
-        {
-            slot = SlotService.findSlotById( task.getIdSlot( ) );
-            if ( slot != null )
-            {
-
-                int nNewPotentialRemainingPlaces = Math.min( slot.getNbPotentialRemainingPlaces( ) + task.getNbPlacesTaken( ), slot.getNbRemainingPlaces( ) );
-                slot.setNbPotentialRemainingPlaces( nNewPotentialRemainingPlaces );
-                SlotHome.updatePotentialRemainingPlaces( nNewPotentialRemainingPlaces, slot.getIdSlot( ) );
-                CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
-
-            }
-        }
-        finally
-        {
-            lock.unlock( );
-
-        }
-        return slot;
-    }
-
-    /**
-     * Update potential remaining places
+     * Delete the holds expired: idempotent, it may run on every instance
      *
-     * @param nbPotentialRemainingPlaces
-     *            the nbPotentialRemainingPlaces
-     * @param nIdSlot
-     *            the is Slot
+     * @return the number of holds deleted
      */
-    public static void decrementPotentialRemainingPlaces( int nbPotentialRemainingPlaces, int nIdSlot )
+    public static int purgeExpiredHolds( )
     {
-
-        Lock lock = getLockOnSlot( nIdSlot );
-        lock.lock( );
-        try
-        {
-            Slot slot = SlotService.findSlotById( nIdSlot );
-            if ( slot != null )
-            {
-                int nNewPotentialRemainingPlaces = slot.getNbPotentialRemainingPlaces( ) - nbPotentialRemainingPlaces;
-                slot.setNbPotentialRemainingPlaces( nNewPotentialRemainingPlaces );
-                SlotHome.updatePotentialRemainingPlaces( nNewPotentialRemainingPlaces, nIdSlot );
-                CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
-
-            }
-
-        }
-        finally
-        {
-
-            lock.unlock( );
-        }
-
+        return SlotHoldHome.deleteExpired( System.currentTimeMillis( ) );
     }
 
     /**
-     * Save a slot in database
-     * 
-     * @param slot
-     *            the slot to save
-     * @return the slot saved
+     * Save an appointment: a new one, or the new slots of an appointment moved. The slots (former and new ones) are locked in the order of
+     * their ids, the former places released and the new ones booked by guarded updates, the user, the appointment and its responses
+     * saved and the places held by the session on the slots given back, in one transaction. The workflow runs after the commit, then the
+     * events are fired.
+     *
+     * @param appointmentDTO
+     *            the appointment
+     * @param request
+     *            the request, null outside of a request
+     * @return the id of the appointment
+     * @throws SlotFullException
+     *             when a slot has not the places (nothing is saved)
      */
     public static int saveAppointment( AppointmentDTO appointmentDTO, HttpServletRequest request )
     {
-        Locale locale = null;
-        User user = appointmentDTO.getUser( );
-        List<Lock> listLock = new ArrayList<>( );
-        // change date appointment
-        boolean isReport = appointmentDTO.getIdAppointment( ) != 0;
         if ( appointmentDTO.getIsSaved( ) )
         {
             throw new AppointmentSavedException( "Appointment is already saved " );
         }
-        if ( request != null )
+        boolean isReport = appointmentDTO.getIdAppointment( ) != 0;
+        Locale locale = ( request != null ) ? LocaleService.getContextUserLocale( request ) : null;
+        String strToken = ( request != null ) ? AppointmentUtilities.getHoldToken( request ) : null;
+        Appointment oldAppointment = isReport ? AppointmentService.findAppointmentById( appointmentDTO.getIdAppointment( ) ) : null;
+        if ( oldAppointment != null && oldAppointment.getIsCancelled( ) )
         {
-            locale = LocaleService.getContextUserLocale( request );
-
-            for ( Slot slt : appointmentDTO.getSlot( ) )
-            {
-                if ( AppointmentUtilities.isEditSlotTaskExpiredTime( request, slt.getIdSlot( ) ) )
-                    throw new SlotEditTaskExpiredTimeException( "appointment edit expired time" );
-            }
+            throw new SlotFullException( "ERROR APPOINTMENT CANCELLED " );
         }
-        AppointmentService.buildListAppointmentSlot( appointmentDTO );
-        TransactionManager.beginTransaction( AppointmentPlugin.getPlugin( ) );
+        Set<Integer> setIdSlot = new LinkedHashSet<>( );
+        appointmentDTO.getSlot( ).forEach( slot -> setIdSlot.add( slot.getIdSlot( ) ) );
+        if ( oldAppointment != null )
+        {
+            oldAppointment.getListAppointmentSlot( ).forEach( apptSlot -> setIdSlot.add( apptSlot.getIdSlot( ) ) );
+        }
+
+        Appointment appointment;
         try
         {
-            Set<Integer> listSlotUpdated = saveSlots( appointmentDTO, listLock, request );
-            if ( !isReport )
-            {
-                user = UserService.saveUser( appointmentDTO );
-            }
-            // Create or update the appointment
-            Appointment appointment = AppointmentService.buildAndCreateAppointment( appointmentDTO, user );
-            if ( !isReport && CollectionUtils.isNotEmpty( appointmentDTO.getListResponse( ) ) )
-            {
-                for ( Response response : appointmentDTO.getListResponse( ) )
-                {
-                    ResponseHome.create( response );
-                    AppointmentResponseService.insertAppointmentResponse( appointment.getIdAppointment( ), response.getIdResponse( ) );
-                }
-            }
-            processeActionWorkflow( appointment, request, locale, appointmentDTO.getIdForm( ), isReport );
-            TransactionManager.commitTransaction( AppointmentPlugin.getPlugin( ) );
-            appointmentDTO.setIdAppointment( appointment.getIdAppointment( ) );
-            appointmentDTO.setIsSaved( true );
-            notifyListner( appointment, listSlotUpdated, isReport, locale );
-            if ( request != null )
-            {
-                for ( AppointmentSlot apptSlot : appointmentDTO.getListAppointmentSlot( ) )
-                {
-                    AppointmentUtilities.cancelTaskTimer( request, apptSlot.getIdSlot( ) );
-                }
-            }
-            appointmentDTO.setReference(appointment.getReference( ));
-            appointmentDTO.setUser( user );
-            return appointment.getIdAppointment( );
+            appointment = runUnderSlotLocks( setIdSlot, lNow -> saveAppointmentUnderLocks( appointmentDTO, request, strToken, lNow ) );
+        }
+        catch( SlotFullException e )
+        {
+            AppLogService.info( "Appointment of the form {} not saved: {}", appointmentDTO.getIdForm( ), e.getMessage( ) );
+            throw e;
+        }
+        appointmentDTO.setIdAppointment( appointment.getIdAppointment( ) );
+        appointmentDTO.setIsSaved( true );
+        appointmentDTO.setReference( appointment.getReference( ) );
 
+        // After the commit: the workflow sees a saved appointment; when it fails, the appointment is kept
+        try
+        {
+            processeActionWorkflow( appointment, request, locale, appointmentDTO.getIdForm( ), isReport );
         }
         catch( Exception e )
         {
-            TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            AppLogService.error( "Error Save appointment: {}", e.getMessage( ), e );
-            throw new SlotFullException( e.getMessage( ), e );
+            AppLogService.error( "Workflow of the appointment {} (form {}) failed after its saving, the appointment is kept: {}", appointment.getIdAppointment( ),
+                    appointmentDTO.getIdForm( ), e.getMessage( ), e );
         }
-        finally
+        notifyListner( appointment, setIdSlot, isReport, locale );
+        return appointment.getIdAppointment( );
+    }
+
+    /**
+     * The transaction of {@link #saveAppointment(AppointmentDTO, HttpServletRequest)}, run under the locks of the slots
+     *
+     * @param appointmentDTO
+     *            the appointment
+     * @param request
+     *            the request, null outside of a request
+     * @param strToken
+     *            the token of the session, whose holds are not counted and are given back, null for none
+     * @param lNow
+     *            the instant, in epoch milliseconds
+     * @return the appointment saved
+     */
+    private static Appointment saveAppointmentUnderLocks( AppointmentDTO appointmentDTO, HttpServletRequest request, String strToken, long lNow )
+    {
+        boolean isReport = appointmentDTO.getIdAppointment( ) != 0;
+        boolean bOverbookingAllowed = appointmentDTO.getOverbookingAllowed( );
+        // Built again on each attempt: the appointment slots receive the id of the appointment created
+        AppointmentService.buildListAppointmentSlot( appointmentDTO );
+        appointmentDTO.setIsSurbooked( false );
+        User user = appointmentDTO.getUser( );
+        if ( isReport )
         {
-            for ( Lock lock : listLock )
+            // Read again under the locks: a concurrent cancellation or move is seen
+            Appointment oldAppointment = AppointmentService.findAppointmentById( appointmentDTO.getIdAppointment( ) );
+            if ( oldAppointment.getIsCancelled( ) )
             {
-                lock.unlock( );
+                throw new SlotFullException( "ERROR APPOINTMENT CANCELLED " );
+            }
+            for ( AppointmentSlot appointmentSlot : oldAppointment.getListAppointmentSlot( ) )
+            {
+                Slot slt = SlotService.findSlotById( appointmentSlot.getIdSlot( ) );
+                if ( slt != null )
+                {
+                    oldAppointment.addSlot( slt );
+                    SlotHome.releasePlaces( appointmentSlot.getIdSlot( ), appointmentSlot.getNbPlaces( ) );
+                }
+            }
+            // The former appointment is given to the tasks of the workflow of the postponement
+            if ( request != null )
+            {
+                request.setAttribute( AppointmentUtilities.OLD_APPOINTMENT_DTO, AppointmentUtilities.buildAppointmentDTO( oldAppointment ) );
             }
         }
+        int nbSumRemainingPlaces = 0;
+        for ( AppointmentSlot appSlot : appointmentDTO.getListAppointmentSlot( ) )
+        {
+            Slot slt = SlotService.findSlotById( appSlot.getIdSlot( ) );
+            if ( slt == null || slt.getEndingDateTime( ).isBefore( LocalDateTime.now( ) ) )
+            {
+                throw new SlotFullException( "ERROR SLOT FULL, ID SLOT: " + appSlot.getIdSlot( ) );
+            }
+            nbSumRemainingPlaces += slt.getNbRemainingPlaces( );
+            if ( !SlotHome.bookPlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ), bOverbookingAllowed, strToken, lNow ) )
+            {
+                throw new SlotFullException( "ERROR SLOT FULL, ID SLOT: " + appSlot.getIdSlot( ) );
+            }
+            if ( slt.getNbPlacesTaken( ) + appSlot.getNbPlaces( ) > slt.getMaxCapacity( ) )
+            {
+                appointmentDTO.setIsSurbooked( true );
+            }
+        }
+        // this test is for form with the possibility of taking several appointments on the same slot
+        if ( appointmentDTO.getNbBookedSeats( ) > nbSumRemainingPlaces && !bOverbookingAllowed )
+        {
+            throw new SlotFullException( "ERROR SLOT FULL" );
+        }
+        if ( !isReport )
+        {
+            user = UserService.saveUser( appointmentDTO );
+        }
+        Appointment appointment = AppointmentService.buildAndCreateAppointment( appointmentDTO, user );
+        if ( !isReport && CollectionUtils.isNotEmpty( appointmentDTO.getListResponse( ) ) )
+        {
+            for ( Response response : appointmentDTO.getListResponse( ) )
+            {
+                ResponseHome.create( response );
+                AppointmentResponseService.insertAppointmentResponse( appointment.getIdAppointment( ), response.getIdResponse( ) );
+            }
+        }
+        if ( strToken != null )
+        {
+            appointmentDTO.getListAppointmentSlot( ).forEach( apptSlot -> SlotHoldHome.deleteByTokenAndIdSlot( strToken, apptSlot.getIdSlot( ) ) );
+        }
+        appointmentDTO.setUser( user );
+        return appointment;
     }
 
     /**
@@ -430,7 +705,7 @@ public final class SlotSafeService
 
         for ( int idSlot : listSlotUpdated )
         {
-            CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( idSlot ) );
+            fireSlotUpdated( idSlot );
         }
         if ( isReport )
         {
@@ -446,6 +721,17 @@ public final class SlotSafeService
         {
             CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new AppointmentEvent( appointment.getIdAppointment( ) ) );
         }
+    }
+
+    /**
+     * Fire the event of a slot updated
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     */
+    private static void fireSlotUpdated( int nIdSlot )
+    {
+        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( nIdSlot ) );
     }
 
     /**
@@ -493,92 +779,6 @@ public final class SlotSafeService
 
             }
         }
-    }
-
-    /**
-     * Set the new number of remaining places (and potential) when an appointment is deleted or cancelled This new value must take in account the capacity of
-     * the slot, in case of the slot was already over booked
-     * 
-     * @param nbPlaces
-     *            the nb places taken of the appointment that we want to delete (or cancel, or move)
-     * @param slot
-     *            the related slot
-     */
-    static void updateRemaningPlacesWithAppointmentMovedDeletedOrCanceled( int nbPlaces, int nIdSlot )
-    {
-        // The capacity of the slot (that can be less than the number of places
-        // taken on the slot --> overbook)
-
-        Lock lock = getLockOnSlot( nIdSlot );
-        lock.lock( );
-        try
-        {
-            Slot slot = SlotService.findSlotById( nIdSlot );
-            if ( slot != null )
-            {
-                int nMaxCapacity = slot.getMaxCapacity( );
-                // The old remaining places of the slot (before we delete or cancel or move the
-                // appointment
-                int nOldRemainingPlaces = slot.getNbRemainingPlaces( );
-                int nOldPotentialRemaningPlaces = slot.getNbPotentialRemainingPlaces( );
-                int nOldPlacesTaken = slot.getNbPlacesTaken( );
-                int nNewPlacesTaken = nOldPlacesTaken - nbPlaces;
-                // The new value of the remaining places of the slot is the minimal
-                // value between :
-                // - the minimal value between the potentially new max capacity and the old remaining places plus the number of places released by the
-                // appointment
-                // - and the capacity of the slot minus the new places taken on the slot
-                int nNewRemainingPlaces = Math.min( Math.min( nMaxCapacity, nOldRemainingPlaces + nbPlaces ), ( nMaxCapacity - nNewPlacesTaken ) );
-
-                int nNewPotentialRemainingPlaces = Math.min( Math.min( nMaxCapacity, nOldPotentialRemaningPlaces + nbPlaces ),
-                        ( nMaxCapacity - nNewPlacesTaken ) );
-
-                slot.setNbRemainingPlaces( nNewRemainingPlaces );
-                slot.setNbPotentialRemainingPlaces( nNewPotentialRemainingPlaces );
-                slot.setNbPlacestaken( nNewPlacesTaken );
-                SlotHome.update( slot );
-            }
-        }
-        finally
-        {
-
-            lock.unlock( );
-        }
-
-    }
-
-    /**
-     * Set the new number of remaining places (and potential) when an appointment is reactivated(not reserved to reserved) This new value must take in account
-     * the capacity of the slot, in case of the slot was already over booked
-     * 
-     * @param nbPlaces
-     *            the nb places taken of the appointment on the slot
-     * @param nIdSlot
-     *            the id slot to update
-     */
-    static void updateRemaningPlacesWithAppointmentReactivated( int nbPlaces, int nIdSlot )
-    {
-        // The capacity of the slot (that can be less than the number of places
-        // taken on the slot --> overbook)
-        Lock lock = getLockOnSlot( nIdSlot );
-        lock.lock( );
-        try
-        {
-            Slot slot = SlotService.findSlotById( nIdSlot );
-            if ( slot != null )
-            {
-                slot.setNbRemainingPlaces( slot.getNbRemainingPlaces( ) - nbPlaces );
-                slot.setNbPotentialRemainingPlaces( slot.getNbPotentialRemainingPlaces( ) - nbPlaces );
-                slot.setNbPlacestaken( slot.getNbPlacesTaken( ) + nbPlaces );
-                SlotHome.update( slot );
-            }
-        }
-        finally
-        {
-
-            lock.unlock( );
-        }
-
     }
 
     /**
@@ -897,14 +1097,8 @@ public final class SlotSafeService
     }
 
     /**
-     * Build a Slot object from the resultset
-     * 
-     * @param daoUtil
-     *            the prepare statement util object
-     * 
-     */
-    /**
-     * Update the capacity of the slot
+     * Compute the places of a slot whose capacity is changed, from the slot in the database: the in-memory values only, the database is
+     * changed by the update of the slot, relative to its own values
      * 
      * @param slot
      *            the slot to update
@@ -912,37 +1106,14 @@ public final class SlotSafeService
     public static void updateRemainingPlaces( Slot slot )
     {
         Slot oldSlot = SlotHome.findByPrimaryKey( slot.getIdSlot( ) );
-        int nNewNbMaxCapacity = slot.getMaxCapacity( );
-        int nOldBnMaxCapacity = oldSlot.getMaxCapacity( );
-        // If the max capacity has been modified
-        if ( nNewNbMaxCapacity != nOldBnMaxCapacity )
+        if ( oldSlot == null )
         {
-            // Need to update the remaining places
-
-            // Need to add the diff between the old value and the new value
-            // to the remaining places (if the new is higher)
-            if ( nNewNbMaxCapacity > nOldBnMaxCapacity )
-            {
-                int nValueToAdd = nNewNbMaxCapacity - nOldBnMaxCapacity;
-                slot.setNbPotentialRemainingPlaces( oldSlot.getNbPotentialRemainingPlaces( ) + nValueToAdd );
-                slot.setNbRemainingPlaces( oldSlot.getNbRemainingPlaces( ) + nValueToAdd );
-            }
-            else
-            {
-                // the new value is lower than the previous capacity
-                // !!!! If there are appointments on this slot and if the
-                // slot is already full, the slot will be surbooked !!!!
-                int nValueToSubstract = nOldBnMaxCapacity - nNewNbMaxCapacity;
-                slot.setNbPotentialRemainingPlaces( oldSlot.getNbPotentialRemainingPlaces( ) - nValueToSubstract );
-                slot.setNbRemainingPlaces( oldSlot.getNbRemainingPlaces( ) - nValueToSubstract );
-            }
+            return;
         }
-        else
-        {
-
-            slot.setNbPotentialRemainingPlaces( oldSlot.getNbPotentialRemainingPlaces( ) );
-            slot.setNbRemainingPlaces( oldSlot.getNbRemainingPlaces( ) );
-        }
+        int nDelta = slot.getMaxCapacity( ) - oldSlot.getMaxCapacity( );
+        slot.setNbRemainingPlaces( oldSlot.getNbRemainingPlaces( ) + nDelta );
+        slot.setNbPotentialRemainingPlaces( oldSlot.getNbPotentialRemainingPlaces( ) + nDelta );
+        slot.setNbPlacestaken( oldSlot.getNbPlacesTaken( ) );
     }
 
     /**
@@ -967,17 +1138,18 @@ public final class SlotSafeService
     }
 
     /**
-     * Update a slot
+     * Update a slot: its dates, opening, specific flag and capacity, under its lock. The places taken are not written; the remaining places
+     * change with the capacity.
      * 
      * @param slot
      *            the slot updated
+     * @return the slot
      */
     public static Slot updateSlot( Slot slot )
     {
-        Slot slotToReturn = SlotHome.update( slot );
-        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
-        return slotToReturn;
-
+        runUnderSlotLocks( Collections.singletonList( slot.getIdSlot( ) ), lNow -> SlotHome.update( slot ) );
+        fireSlotUpdated( slot.getIdSlot( ) );
+        return slot;
     }
 
     /**
@@ -993,202 +1165,6 @@ public final class SlotSafeService
             for ( Slot slotTemp : listSlotToCreate )
             {
                 createSlot( slotTemp );
-            }
-        }
-    }
-
-    /**
-     * Clean slotlist
-     */
-    public static void cleanSlotlist( )
-    {
-
-        Iterator<Integer> it = _listSlot.keySet( ).iterator( );
-        int idSlot;
-        while ( it.hasNext( ) )
-        {
-
-            idSlot = it.next( );
-            Slot slot = SlotService.findSlotById( idSlot );
-            if ( slot == null || slot.getStartingDateTime( ).isBefore( LocalDateTime.now( ) ) || slot.getMaxCapacity( ) <= slot.getNbPlacesTaken( ) )
-            {
-                _listSlot.remove( idSlot );
-            }
-
-        }
-    }
-
-    /**
-     * Save and update slots
-     * 
-     * @param appointmentDTO
-     *            the appointmentDTO
-     * @return list id slot updated
-     * @throws InterruptedException
-     */
-    private static Set<Integer> saveSlots( AppointmentDTO appointmentDTO, List<Lock> listLock, HttpServletRequest request ) throws InterruptedException, CloneNotSupportedException
-    {
-        Appointment oldAppointment = null;
-        List<Slot> listOldSlot = new ArrayList<>( );
-        List<Slot> listSlotToUpdate = new ArrayList<>( );
-        int nbSumRemainingPlaces = 0;
-        // if it's an update for modification of the date of the appointment
-        if ( appointmentDTO.getIdAppointment( ) != 0 )
-        {
-            oldAppointment = AppointmentService.findAppointmentById( appointmentDTO.getIdAppointment( ) );
-            if ( oldAppointment.getIsCancelled( ) )
-            {
-                throw new SlotFullException( "ERROR APPOINTMENT CANCELLED " );
-            }
-            // Need to update the old slot
-            for ( AppointmentSlot appointmentSlot : oldAppointment.getListAppointmentSlot( ) )
-            {
-                Lock lock = getLockOnSlot( appointmentSlot.getIdSlot( ) );
-                if ( lock.tryLock( 3, TimeUnit.SECONDS ) )
-                {
-                    listLock.add( lock );
-                }
-                else
-                {
-                    throw new SlotFullException( "ERROR SLOT LOCKED" );
-                }
-                Slot slt = SlotService.findSlotById( appointmentSlot.getIdSlot( ) );
-                oldAppointment.addSlot( slt.clone( ) );
-                slt = updateRemaningPlacesWithAppointmentMoved( appointmentSlot.getNbPlaces( ), slt );
-                listOldSlot.add( slt );
-            }
-            //We set the appointmentDTO object in the request before proceeding with its update, 
-            //especially in the context of report an appointment. 
-            //This ensures that the object will be available in the request parameter that we pass during the execution of workflow tasks.
-            request.setAttribute(AppointmentUtilities.OLD_APPOINTMENT_DTO, AppointmentUtilities.buildAppointmentDTO(oldAppointment));
-        }
-        for ( AppointmentSlot appSlot : appointmentDTO.getListAppointmentSlot( ) )
-        {
-            Slot slt = null;
-            // if it's an update for modification of the date of the appointment we load the slots in the listOldSlot because are updated already
-            if ( appointmentDTO.getIdAppointment( ) != 0 && listOldSlot.stream( ).anyMatch( slot -> slot.getIdSlot( ) == appSlot.getIdSlot( ) ) )
-            {
-                slt = listOldSlot.stream( ).filter( slot -> slot.getIdSlot( ) == appSlot.getIdSlot( ) ).findFirst( ).orElse( null );
-                listOldSlot.removeIf( slot -> slot.getIdSlot( ) == appSlot.getIdSlot( ) );
-            }
-            else
-            {
-                Lock lock = getLockOnSlot( appSlot.getIdSlot( ) );
-                if ( lock.tryLock( 3, TimeUnit.SECONDS ) )
-                {
-                    listLock.add( lock );
-                }
-                else
-                {
-                    throw new SlotFullException( "ERROR SLOT LOCKED" );
-                }
-                slt = SlotService.findSlotById( appSlot.getIdSlot( ) );
-            }
-            if ( slt == null || ( ( appSlot.getNbPlaces( ) > slt.getNbRemainingPlaces( ) && !appointmentDTO.getOverbookingAllowed( ) )
-                    || slt.getEndingDateTime( ).isBefore( LocalDateTime.now( ) ) ) )
-
-            {
-                AppLogService.error( "ERROR SLOT FULL, ID SLOT: {}", appSlot.getIdSlot( ) );
-                throw new SlotFullException( "ERROR SLOT FULL " );
-            }
-            nbSumRemainingPlaces = nbSumRemainingPlaces + slt.getNbRemainingPlaces( );
-            // Update of the remaining places of the slot and appointmentDTO if over booking Allowed
-            updateRemaningPlacesAndappointmentDTO( appSlot.getNbPlaces( ), slt, appointmentDTO );
-            listSlotToUpdate.add( slt );
-        }
-        // this test is for form with the possibility of taking several appointments on the same slot
-        if ( appointmentDTO.getNbBookedSeats( ) > nbSumRemainingPlaces && !appointmentDTO.getOverbookingAllowed( ) )
-        {
-            AppLogService.error( "ERROR SLOT FULL" );
-            throw new SlotFullException( "ERROR SLOT FULL" );
-        }
-        listSlotToUpdate.addAll( listOldSlot );
-        return updateListSlots( listSlotToUpdate );
-
-    }
-
-    /**
-     * Update slots passed in the parmaters
-     * 
-     * @param listSlotToUpdate
-     *            the list of slot to update
-     * @return ids list slot Updated
-     */
-    private static Set<Integer> updateListSlots( List<Slot> listSlotToUpdate )
-    {
-        Set<Integer> listSlot = new HashSet<>( );
-        for ( Slot slot : listSlotToUpdate )
-        {
-            SlotHome.update( slot );
-            listSlot.add( slot.getIdSlot( ) );
-        }
-        return listSlot;
-    }
-
-    /**
-     * Set the new number of remaining places (and potential) when an appointment is moved This new value must take in account the capacity of the slot, in case
-     * of the slot was already over booked
-     * 
-     * @param nbPlaces
-     *            the nb places taken of the appointment that we want to move
-     * @param slot
-     *            the related slot
-     * @return the slot updated
-     */
-    private static Slot updateRemaningPlacesWithAppointmentMoved( int nbPlaces, Slot slot )
-    {
-        // The capacity of the slot (that can be less than the number of places
-        // taken on the slot --> overbook)
-        int nMaxCapacity = slot.getMaxCapacity( );
-        // The old remaining places of the slot before we move the appointment
-        int nOldRemainingPlaces = slot.getNbRemainingPlaces( );
-        int nOldPotentialRemaningPlaces = slot.getNbPotentialRemainingPlaces( );
-        int nOldPlacesTaken = slot.getNbPlacesTaken( );
-        int nNewPlacesTaken = nOldPlacesTaken - nbPlaces;
-        // The new value of the remaining places of the slot is the minimal
-        // value between :
-        // - the minimal value between the potentially new max capacity and the old remaining places plus the number of places released by the appointment
-        // - and the capacity of the slot minus the new places taken on the slot
-        int nNewRemainingPlaces = Math.min( Math.min( nMaxCapacity, nOldRemainingPlaces + nbPlaces ), ( nMaxCapacity - nNewPlacesTaken ) );
-        int nNewPotentialRemainingPlaces = Math.min( Math.min( nNewRemainingPlaces, nOldPotentialRemaningPlaces + nbPlaces ),
-                ( nMaxCapacity - nNewPlacesTaken ) );
-        slot.setNbRemainingPlaces( nNewRemainingPlaces );
-        slot.setNbPotentialRemainingPlaces( nNewPotentialRemainingPlaces );
-        slot.setNbPlacestaken( nNewPlacesTaken );
-        return slot;
-    }
-
-    /**
-     * update remaning places and appointmentDTO
-     * 
-     * @param effectiveBookedSeats
-     *            the effective booked seats
-     * @param slt
-     *            the slot
-     * @param appointmentDTO
-     *            the appointment
-     */
-    private static void updateRemaningPlacesAndappointmentDTO( int effectiveBookedSeats, Slot slt, AppointmentDTO appointmentDTO )
-    {
-
-        // Update of the remaining places of the slot
-        int newNbRemainingPlaces = slt.getNbRemainingPlaces( ) - effectiveBookedSeats;
-        int newPotentialRemaningPlaces = slt.getNbPotentialRemainingPlaces( ) + appointmentDTO.getNbMaxPotentialBookedSeats( ) - effectiveBookedSeats;
-        int newNbPlacesTaken = slt.getNbPlacesTaken( ) + effectiveBookedSeats;
-        slt.setNbRemainingPlaces( newNbRemainingPlaces );
-        slt.setNbPlacestaken( newNbPlacesTaken );
-        slt.setNbPotentialRemainingPlaces( Math.min( newPotentialRemaningPlaces, newNbRemainingPlaces ) );
-
-        if ( slt.getNbPlacesTaken( ) > slt.getMaxCapacity( ) )
-        {
-            if ( appointmentDTO.getOverbookingAllowed( ) )
-            {
-
-                appointmentDTO.setIsSurbooked( true );
-            }
-            else
-            {
-                throw new SlotFullException( "case of overbooking" );
             }
         }
     }

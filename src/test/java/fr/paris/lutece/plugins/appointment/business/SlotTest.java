@@ -76,7 +76,9 @@ public final class SlotTest extends LuteceTestCase
         slot.setStartingDateTime( Constants.STARTING_DATE_2 );
         slot.setEndingDateTime( Constants.ENDING_DATE_2 );
         slot.setIsOpen( Constants.IS_OPEN_2 );
-        slot.setNbRemainingPlaces( Constants.NB_REMAINING_PLACES_2 );
+        // The update writes the capacity, not the counters: the remaining places follow the change of capacity (LUT-32854)
+        slot.setMaxCapacity( slot.getMaxCapacity( ) + 1 );
+        slot.setNbRemainingPlaces( slot.getNbRemainingPlaces( ) + 1 );
         // Update the Slot in database
         SlotHome.update( slot );
         // Find the Slot updated in database
