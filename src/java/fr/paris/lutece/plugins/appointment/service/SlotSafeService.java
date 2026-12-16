@@ -49,6 +49,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -122,37 +123,21 @@ public final class SlotSafeService
     }
 
     /**
-     * Work done under the locks of slots
-     *
-     * @param <T>
-     *            the type of the result
-     */
-    @FunctionalInterface
-    private interface SlotWork<T>
-    {
-        /**
-         * Do the work
-         *
-         * @param lNow
-         *            the instant of the work, in epoch milliseconds
-         * @return the result
-         */
-        T run( long lNow );
-    }
-
-    /**
-     * Run a work in a transaction, under the locks of slots taken in the order of their ids. An exception rolls the transaction back and
-     * is thrown again; a transaction refused by the database is tried once more when it is not nested in a transaction of the caller.
+     * Run a work in a transaction, under the locks of slots taken in the order of their ids: the protocol of every change of the counters
+     * of slots, open to the modules (desks). The work receives the instant of the transaction (epoch milliseconds) and uses the guarded
+     * updates of SlotHome; to give up, it throws an exception (SlotFullException when a guard failed): the transaction is rolled back and
+     * the exception thrown again. A transaction refused by the database (SQLState class 40) is tried once more when it is not nested in a
+     * transaction of the caller. The events are the caller's, after this method returns.
      *
      * @param <T>
      *            the type of the result
      * @param collIdSlot
-     *            the ids of the slots to lock
+     *            the ids of the slots to lock: every slot whose counters the work changes
      * @param work
      *            the work
      * @return the result of the work
      */
-    private static <T> T runUnderSlotLocks( Collection<Integer> collIdSlot, SlotWork<T> work )
+    public static <T> T runUnderSlotLocks( Collection<Integer> collIdSlot, LongFunction<T> work )
     {
         Plugin plugin = AppointmentPlugin.getPlugin( );
         boolean bNested = TransactionManager.getCurrentTransaction( plugin ) != null;
@@ -165,7 +150,7 @@ public final class SlotSafeService
             try
             {
                 SlotHome.lockSlots( listIdSlot );
-                T result = work.run( System.currentTimeMillis( ) );
+                T result = work.apply( System.currentTimeMillis( ) );
                 TransactionManager.commitTransaction( plugin );
                 return result;
             }
