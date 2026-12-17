@@ -86,7 +86,7 @@ public class AppointmentDAO implements IAppointmentDAO
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
             + " INNER JOIN appointment_slot slot ON app_slot.id_slot = slot.id_slot WHERE id_form != 0";
     private static final String SQL_QUERY_SELECT_IDS_BY_FILTER = "SELECT "
-            + " DISTINCT app.id_appointment"
+            + " app.id_appointment"
             + " FROM appointment_appointment app " + "INNER JOIN appointment_user user ON app.id_user = user.id_user "
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
             + " INNER JOIN appointment_slot slot ON app_slot.id_slot = slot.id_slot WHERE id_form != 0";
@@ -139,6 +139,14 @@ public class AppointmentDAO implements IAppointmentDAO
     private static final String CONSTANT_AND = " AND ";
     private static final String CONSTANT_PERCENT = "%";
     private static final String CONSTANT_ORDER_BY = " ORDER BY ";
+    // One row per appointment: an appointment spans one or several slots. The sort column is aggregated (first slot
+    // ascending, last slot descending), a column that is not selected being refused with DISTINCT by PostgreSQL, HSQLDB
+    // and MySQL (ONLY_FULL_GROUP_BY); the id breaks the ties
+    private static final String SQL_GROUP_BY_ID_APPOINTMENT = " GROUP BY app.id_appointment";
+    private static final String SQL_SORT_MIN = " MIN( ";
+    private static final String SQL_SORT_MAX = " MAX( ";
+    private static final String SQL_SORT_AGGREGATE_END = " )";
+    private static final String SQL_SORT_THEN_BY_ID_APPOINTMENT = ", app.id_appointment";
 
     private static final String LAST_NAME = "last_name";
     private static final String FIRST_NAME = "first_name";
@@ -648,7 +656,9 @@ public class AppointmentDAO implements IAppointmentDAO
     {
         StringBuilder sbSql = new StringBuilder( strQuery );
 
+        sbSql.append( SQL_GROUP_BY_ID_APPOINTMENT );
         sbSql.append( CONSTANT_ORDER_BY );
+        sbSql.append( appointmentFilter.isOrderAsc( ) ? SQL_SORT_MIN : SQL_SORT_MAX );
 
         if ( appointmentFilter.getOrderBy( ) == null )
         {
@@ -687,6 +697,7 @@ public class AppointmentDAO implements IAppointmentDAO
             default:
                 sbSql.append( SQL_SORT_SLOT_STARTING_DATE_TIME );
         }
+        sbSql.append( SQL_SORT_AGGREGATE_END );
         if ( appointmentFilter.isOrderAsc( ) )
         {
             sbSql.append( SQL_SORT_ASC );
@@ -695,6 +706,7 @@ public class AppointmentDAO implements IAppointmentDAO
         {
             sbSql.append( SQL_SORT_DESC );
         }
+        sbSql.append( SQL_SORT_THEN_BY_ID_APPOINTMENT );
         return sbSql.toString( );
     }
 
