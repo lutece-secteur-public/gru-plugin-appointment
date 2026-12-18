@@ -424,7 +424,12 @@ public final class AppointmentService
             // Need to delete also the responses linked to this appointment
             AppointmentResponseService.removeResponsesByIdAppointment( nIdAppointment );
             AppointmentService.deleteAppointment( appointmentToDelete );
-            UserHome.delete( appointmentToDelete.getIdUser( ) );
+            // A user row shared by several appointments (data of older versions) is kept while one of them references it,
+            // its deletion would break the foreign key appointment_appointment.id_user
+            if ( CollectionUtils.isEmpty( AppointmentHome.findByIdUser( appointmentToDelete.getIdUser( ) ) ) )
+            {
+                UserHome.delete( appointmentToDelete.getIdUser( ) );
+            }
             TransactionManager.commitTransaction( AppointmentPlugin.getPlugin( ) );
             CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new AppointmentEvent( nIdAppointment ) );
             for ( AppointmentSlot appSlot : appointmentToDelete.getListAppointmentSlot( ) )
