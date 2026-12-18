@@ -687,6 +687,18 @@ public final class AppointmentUtilities
     }
 
     /**
+     * Get the places this session holds, slot by slot
+     *
+     * @param request
+     *            the request
+     * @return the number of places held by the token of the session, by id of slot
+     */
+    public static Map<Integer, Integer> getPlacesHeldInSession( HttpServletRequest request )
+    {
+        return SlotHoldHome.findActivePlacesByToken( getHoldToken( request ), System.currentTimeMillis( ) );
+    }
+
+    /**
      * Hold the places of a slot for this session, in addition to the places it holds on other slots (choice of the slots of an
      * appointment moved). The max potential booked seats of the appointment are updated, 0 when the slot has no potential remaining place.
      *

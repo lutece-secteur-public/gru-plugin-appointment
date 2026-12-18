@@ -513,6 +513,17 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         if ( _validatedAppointment != null )
         {
             int nbBookedSeats = _validatedAppointment.getNbBookedSeats( );
+            // The places this session holds itself (a slot chosen, then Back from the recap) are not taken for this agent: the slot
+            // stays in the calendar and can be chosen again, it is still full for the others
+            Map<Integer, Integer> mapPlacesHeldInSession = AppointmentUtilities.getPlacesHeldInSession( request );
+            for ( Slot slot : listSlot )
+            {
+                Integer nbPlacesHeld = ( slot.getIdSlot( ) != 0 ) ? mapPlacesHeldInSession.get( slot.getIdSlot( ) ) : null;
+                if ( nbPlacesHeld != null )
+                {
+                    slot.setNbPotentialRemainingPlaces( slot.getNbPotentialRemainingPlaces( ) + nbPlacesHeld );
+                }
+            }
             listSlot = listSlot.stream( ).filter( s -> s.getNbPotentialRemainingPlaces( ) >= nbBookedSeats && s.getIsOpen( ) ).collect( Collectors.toList( ) );
             _models.put( MARK_MODIFICATION_DATE_APPOINTMENT, true );
         }

@@ -33,6 +33,8 @@
  */
 package fr.paris.lutece.plugins.appointment.business.slot;
 
+import java.util.Map;
+
 import fr.paris.lutece.plugins.appointment.service.AppointmentPlugin;
 import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.plugin.PluginService;
@@ -193,5 +195,19 @@ public final class SlotHoldHome
     public static int sumActivePlacesOfAnonymousClientIp( String strClientIp, long lNow )
     {
         return _dao.sumActivePlacesOfAnonymousClientIp( strClientIp, lNow, _plugin );
+    }
+
+    /**
+     * Count, slot by slot, the places held by a token at an instant
+     *
+     * @param strToken
+     *            the token
+     * @param lNow
+     *            the instant, in epoch milliseconds
+     * @return the number of places held by the token, by id of slot
+     */
+    public static Map<Integer, Integer> findActivePlacesByToken( String strToken, long lNow )
+    {
+        return _dao.selectActivePlacesByToken( strToken, lNow, _plugin );
     }
 }

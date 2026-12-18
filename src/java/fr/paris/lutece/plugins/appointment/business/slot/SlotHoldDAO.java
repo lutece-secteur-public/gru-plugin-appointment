@@ -34,6 +34,8 @@
 package fr.paris.lutece.plugins.appointment.business.slot;
 
 import java.sql.Statement;
+import java.util.HashMap;
+import java.util.Map;
 
 import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.util.sql.DAOUtil;
@@ -55,6 +57,7 @@ public class SlotHoldDAO implements ISlotHoldDAO
     private static final String SQL_QUERY_DELETE_BY_ID_AND_TOKEN = "DELETE FROM appointment_slot_hold WHERE id = ? AND token = ?";
     private static final String SQL_QUERY_HAS_ACTIVE_HOLD = "SELECT id FROM appointment_slot_hold WHERE id_slot = ? AND token = ? AND expires_at > ?";
     private static final String SQL_QUERY_SUM_ANONYMOUS_CLIENT_IP = "SELECT COALESCE( SUM( nb_places ), 0 ) FROM appointment_slot_hold WHERE client_ip = ? AND user_key IS NULL AND expires_at > ?";
+    private static final String SQL_QUERY_SUM_ACTIVE_PLACES_BY_TOKEN = "SELECT id_slot, SUM( nb_places ) FROM appointment_slot_hold WHERE token = ? AND expires_at > ? GROUP BY id_slot";
 
     @Override
     public void insert( SlotHold slotHold, Plugin plugin )
@@ -185,5 +188,22 @@ public class SlotHoldDAO implements ISlotHoldDAO
             daoUtil.executeQuery( );
             return daoUtil.next( ) ? daoUtil.getInt( 1 ) : 0;
         }
+    }
+
+    @Override
+    public Map<Integer, Integer> selectActivePlacesByToken( String strToken, long lNow, Plugin plugin )
+    {
+        Map<Integer, Integer> mapPlaces = new HashMap<>( );
+        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_SUM_ACTIVE_PLACES_BY_TOKEN, plugin ) )
+        {
+            daoUtil.setString( 1, strToken );
+            daoUtil.setLong( 2, lNow );
+            daoUtil.executeQuery( );
+            while ( daoUtil.next( ) )
+            {
+                mapPlaces.put( daoUtil.getInt( 1 ), daoUtil.getInt( 2 ) );
+            }
+        }
+        return mapPlaces;
     }
 }
