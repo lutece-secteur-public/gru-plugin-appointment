@@ -44,6 +44,7 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -863,6 +864,25 @@ public final class AppointmentUtilities
     {
         LuteceUser user = SecurityService.isAuthenticationEnable( ) ? SecurityService.getInstance( ).getRegisteredUser( request ) : null;
         return ( user != null ) ? user.getName( ) : null;
+    }
+
+    /**
+     * Give back at once the places this session holds on a slot, if any: a slot chosen again by the session (a double click on the
+     * calendar, the calendar opened again from the recap) is then checked on the places of the others only
+     *
+     * @param request
+     *            the request
+     * @param nIdSlot
+     *            the id of the slot
+     */
+    public static void releaseSlotHeldInSession( HttpServletRequest request, int nIdSlot )
+    {
+        if ( isSlotHeldInSession( request, nIdSlot ) )
+        {
+            Set<Integer> setHeldSlots = new HashSet<>( );
+            setHeldSlots.add( nIdSlot );
+            releaseSlotsHeldInSession( request, setHeldSlots );
+        }
     }
 
     /**

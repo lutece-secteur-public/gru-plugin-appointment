@@ -1387,6 +1387,8 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             }
             else
             {
+                // The places this session already holds on the slot are not taken by another one
+                AppointmentUtilities.releaseSlotHeldInSession( request, slot.getIdSlot( ) );
                 slot = SlotService.findSlotById( slot.getIdSlot( ) );
             }
 
