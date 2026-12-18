@@ -153,6 +153,35 @@ public final class SlotHoldHome
     }
 
     /**
+     * Find the hold of a token on a slot at an instant
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param strToken
+     *            the token
+     * @param lNow
+     *            the instant, in epoch milliseconds
+     * @return the id of the hold, 0 if the token holds no place on the slot
+     */
+    public static int findActiveHoldId( int nIdSlot, String strToken, long lNow )
+    {
+        return _dao.selectActiveHoldId( nIdSlot, strToken, lNow, _plugin );
+    }
+
+    /**
+     * Delete a hold of a token: nothing is deleted when the hold is gone (taken again, expired) or belongs to another token
+     *
+     * @param nIdSlotHold
+     *            the id of the hold
+     * @param strToken
+     *            the token
+     */
+    public static void deleteByIdAndToken( int nIdSlotHold, String strToken )
+    {
+        _dao.deleteByIdAndToken( nIdSlotHold, strToken, _plugin );
+    }
+
+    /**
      * Count the places held at an instant by the anonymous visitors of a client address
      *
      * @param strClientIp

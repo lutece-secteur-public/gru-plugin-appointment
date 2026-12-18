@@ -867,6 +867,34 @@ public final class AppointmentUtilities
     }
 
     /**
+     * Get the hold of the places this session holds on a slot
+     *
+     * @param request
+     *            the request
+     * @param nIdSlot
+     *            the id of the slot
+     * @return the id of the hold, 0 if the session holds no place on the slot
+     */
+    public static int getIdSlotHoldOfSession( HttpServletRequest request, int nIdSlot )
+    {
+        return SlotHoldHome.findActiveHoldId( nIdSlot, getHoldToken( request ), System.currentTimeMillis( ) );
+    }
+
+    /**
+     * Give back the places of one hold of this session: only this hold of the token of the session, and nothing when it is gone (the
+     * slot was held again since, by another tab of the session for instance)
+     *
+     * @param request
+     *            the request
+     * @param nIdSlotHold
+     *            the id of the hold
+     */
+    public static void releaseSlotHoldOfSession( HttpServletRequest request, int nIdSlotHold )
+    {
+        SlotHoldHome.deleteByIdAndToken( nIdSlotHold, getHoldToken( request ) );
+    }
+
+    /**
      * Give back at once the places this session holds on a slot, if any: a slot chosen again by the session (a double click on the
      * calendar, the calendar opened again from the recap) is then checked on the places of the others only
      *

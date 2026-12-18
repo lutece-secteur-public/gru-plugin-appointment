@@ -130,6 +130,33 @@ public interface ISlotHoldDAO
     boolean hasActiveHold( int nIdSlot, String strToken, long lNow, Plugin plugin );
 
     /**
+     * Find the hold of a token on a slot at an instant
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param strToken
+     *            the token
+     * @param lNow
+     *            the instant, in epoch milliseconds
+     * @param plugin
+     *            the plugin
+     * @return the id of the hold, 0 if the token holds no place on the slot
+     */
+    int selectActiveHoldId( int nIdSlot, String strToken, long lNow, Plugin plugin );
+
+    /**
+     * Delete a hold of a token: nothing is deleted when the hold is gone or belongs to another token
+     *
+     * @param nIdSlotHold
+     *            the id of the hold
+     * @param strToken
+     *            the token
+     * @param plugin
+     *            the plugin
+     */
+    void deleteByIdAndToken( int nIdSlotHold, String strToken, Plugin plugin );
+
+    /**
      * Count the places held at an instant by the anonymous visitors of a client address
      *
      * @param strClientIp

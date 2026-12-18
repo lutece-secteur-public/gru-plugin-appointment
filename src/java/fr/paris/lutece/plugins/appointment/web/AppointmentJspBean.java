@@ -47,6 +47,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import freemarker.core.TemplateHTMLOutputModel;
@@ -353,6 +354,9 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     private AppointmentFormDTO _appointmentForm;
     private AppointmentDTO _notValidatedAppointment;
     private AppointmentDTO _validatedAppointment;
+    // The holds created by the changes of date, by id of appointment then by id of slot: a change of date gives back only its own
+    // holds (two tabs of the session may move two appointments, with overlapping requests: concurrent maps)
+    private Map<Integer, Map<Integer, Integer>> _mapChangeDateHolds = new ConcurrentHashMap<>( );
     List<GenericAttributeError> listFormErrors = new ArrayList<>( );
     Plugin _moduleAppointmentDesk = PluginService.getPlugin( AppPropertiesService.getProperty( PROPERTY_MODULE_APPOINTMENT_DESK_NAME ) );
 
@@ -754,6 +758,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         int nIdAppointment = Integer.parseInt( request.getParameter( PARAMETER_ID_APPOINTMENT ) );
         Integer idForm = getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_DELETE_APPOINTMENT ).getIdForm( );
         AppointmentService.deleteAppointment( nIdAppointment );
+        releaseChangeDateHolds( request, nIdAppointment );
         AppLogService.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
         addInfo( INFO_APPOINTMENT_REMOVED, getLocale( ) );
 
@@ -1379,14 +1384,22 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         int nPreviousNbMaxPotentialBookedSeats = _validatedAppointment.getNbMaxPotentialBookedSeats( );
         _validatedAppointment.setSlot( null );
         _validatedAppointment.setNbMaxPotentialBookedSeats( 0 );
+        int nIdAppointmentMoved = _validatedAppointment.getIdAppointment( );
+        Map<Integer, Integer> mapEditionHolds = _mapChangeDateHolds.computeIfAbsent( nIdAppointmentMoved, k -> new ConcurrentHashMap<>( ) );
+        Map<Integer, Integer> mapNewHolds = new ConcurrentHashMap<>( );
         for ( Slot slot : listSlot )
         {
+            // A hold of the session on the slot not created by this change of date belongs to another tab of the session: it is never
+            // given back when another slot is chosen
+            boolean bHeldByAnotherTab = false;
             if ( slot.getIdSlot( ) == 0 )
             {
                 slot = SlotSafeService.createSlot( slot );
             }
             else
             {
+                int nIdHold = AppointmentUtilities.getIdSlotHoldOfSession( request, slot.getIdSlot( ) );
+                bHeldByAnotherTab = nIdHold != 0 && !Integer.valueOf( nIdHold ).equals( mapEditionHolds.get( slot.getIdSlot( ) ) );
                 // The places this session already holds on the slot are not taken by another one
                 AppointmentUtilities.releaseSlotHeldInSession( request, slot.getIdSlot( ) );
                 slot = SlotService.findSlotById( slot.getIdSlot( ) );
@@ -1407,12 +1420,17 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             {
                 _validatedAppointment.setSlot( listPreviousSlot );
                 _validatedAppointment.setNbMaxPotentialBookedSeats( nPreviousNbMaxPotentialBookedSeats );
+                mapEditionHolds.putAll( mapNewHolds );
                 return redirect( request, AdminMessageService.getMessageUrl( request, ERROR_MESSAGE_SLOT_FULL, AdminMessage.TYPE_STOP ) );
             }
 
             _validatedAppointment.addSlot( slot );
 
-            AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) );
+            if ( AppointmentUtilities.holdSlotInSession( request, slot.getIdSlot( ), _validatedAppointment, _appointmentForm.getMaxPeoplePerAppointment( ) )
+                    && !bHeldByAnotherTab )
+            {
+                mapNewHolds.put( slot.getIdSlot( ), AppointmentUtilities.getIdSlotHoldOfSession( request, slot.getIdSlot( ) ) );
+            }
         }
 
         if ( _validatedAppointment.getNbMaxPotentialBookedSeats( ) == 0 && ( !_appointmentForm.getBoOverbooking( ) || !RBACService
@@ -1420,8 +1438,20 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
             _validatedAppointment.setSlot( listPreviousSlot );
             _validatedAppointment.setNbMaxPotentialBookedSeats( nPreviousNbMaxPotentialBookedSeats );
+            mapEditionHolds.putAll( mapNewHolds );
             return redirect( request, AdminMessageService.getMessageUrl( request, ERROR_MESSAGE_SLOT_FULL, AdminMessage.TYPE_STOP ) );
         }
+
+        // The slots chosen before by this change of date and not chosen again are given back at once, not at the end of their hold
+        // a copy: another request of the session may change the map meanwhile
+        for ( Map.Entry<Integer, Integer> previousHold : new HashMap<>( mapEditionHolds ).entrySet( ) )
+        {
+            if ( !mapNewHolds.containsKey( previousHold.getKey( ) ) )
+            {
+                AppointmentUtilities.releaseSlotHoldOfSession( request, previousHold.getValue( ) );
+            }
+        }
+        _mapChangeDateHolds.put( nIdAppointmentMoved, mapNewHolds );
 
         for ( Response response : _validatedAppointment.getListResponse( ) )
         {
@@ -1517,6 +1547,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             }
         }
         int nIdAppointment;
+        int nIdAppointmentMoved = _validatedAppointment.getIdAppointment( );
         if ( _validatedAppointment.getIdAppointment( ) == 0 )
         {
             // set the admin user who is creating the appointment
@@ -1541,6 +1572,8 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             AppLogService.error( "Error Save appointment: {}", e.getMessage( ), e );
         }
         _nNbPlacesToTake = 0;
+        // the holds of the slots booked are given back by the save
+        _mapChangeDateHolds.remove( nIdAppointmentMoved );
         AppLogService.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
         addInfo( INFO_APPOINTMENT_CREATED, getLocale( ) );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
@@ -1633,6 +1666,23 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         download( file.getPhysicalFile( ).getValue( ), file.getTitle( ), file.getMimeType( ) );
 
         return null;
+    }
+
+    /**
+     * Give back the holds created by the change of date of an appointment and forget them, the holds of the other appointments are kept
+     *
+     * @param request
+     *            the request
+     * @param nIdAppointment
+     *            the id of the appointment
+     */
+    private void releaseChangeDateHolds( HttpServletRequest request, int nIdAppointment )
+    {
+        Map<Integer, Integer> mapEditionHolds = _mapChangeDateHolds.remove( nIdAppointment );
+        if ( mapEditionHolds != null )
+        {
+            new ArrayList<>( mapEditionHolds.values( ) ).forEach( nIdHold -> AppointmentUtilities.releaseSlotHoldOfSession( request, nIdHold ) );
+        }
     }
 
     private void cleanSession( HttpSession session )
@@ -1863,6 +1913,10 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             {
                 appointment.setIsCancelled( bStatusCancelled );
                 AppointmentService.updateAppointment( appointment );
+                if ( bStatusCancelled )
+                {
+                    releaseChangeDateHolds( request, nIdAppointment );
+                }
                 AppLogService.info( LogUtilities.buildLog( ACTION_DO_CHANGE_APPOINTMENT_STATUS, strIdAppointment, getUser( ) ) );
             }
             return redirect( request, VIEW_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, slot.getIdForm( ) );

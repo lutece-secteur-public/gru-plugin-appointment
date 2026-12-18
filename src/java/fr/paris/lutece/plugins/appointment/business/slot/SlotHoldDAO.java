@@ -52,6 +52,7 @@ public class SlotHoldDAO implements ISlotHoldDAO
     private static final String SQL_QUERY_DELETE_BY_ID_SLOT = "DELETE FROM appointment_slot_hold WHERE id_slot = ?";
     private static final String SQL_QUERY_DELETE_BY_ID_FORM = "DELETE FROM appointment_slot_hold WHERE id_slot IN ( SELECT id_slot FROM appointment_slot WHERE id_form = ? )";
     private static final String SQL_QUERY_DELETE_EXPIRED = "DELETE FROM appointment_slot_hold WHERE expires_at < ?";
+    private static final String SQL_QUERY_DELETE_BY_ID_AND_TOKEN = "DELETE FROM appointment_slot_hold WHERE id = ? AND token = ?";
     private static final String SQL_QUERY_HAS_ACTIVE_HOLD = "SELECT id FROM appointment_slot_hold WHERE id_slot = ? AND token = ? AND expires_at > ?";
     private static final String SQL_QUERY_SUM_ANONYMOUS_CLIENT_IP = "SELECT COALESCE( SUM( nb_places ), 0 ) FROM appointment_slot_hold WHERE client_ip = ? AND user_key IS NULL AND expires_at > ?";
 
@@ -147,6 +148,30 @@ public class SlotHoldDAO implements ISlotHoldDAO
             daoUtil.setLong( 3, lNow );
             daoUtil.executeQuery( );
             return daoUtil.next( );
+        }
+    }
+
+    @Override
+    public int selectActiveHoldId( int nIdSlot, String strToken, long lNow, Plugin plugin )
+    {
+        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_HAS_ACTIVE_HOLD, plugin ) )
+        {
+            daoUtil.setInt( 1, nIdSlot );
+            daoUtil.setString( 2, strToken );
+            daoUtil.setLong( 3, lNow );
+            daoUtil.executeQuery( );
+            return daoUtil.next( ) ? daoUtil.getInt( 1 ) : 0;
+        }
+    }
+
+    @Override
+    public void deleteByIdAndToken( int nIdSlotHold, String strToken, Plugin plugin )
+    {
+        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_DELETE_BY_ID_AND_TOKEN, plugin ) )
+        {
+            daoUtil.setInt( 1, nIdSlotHold );
+            daoUtil.setString( 2, strToken );
+            daoUtil.executeUpdate( );
         }
     }
 
