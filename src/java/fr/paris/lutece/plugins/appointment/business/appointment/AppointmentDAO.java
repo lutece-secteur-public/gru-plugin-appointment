@@ -38,6 +38,7 @@ import fr.paris.lutece.plugins.appointment.business.slot.SlotHome;
 import fr.paris.lutece.plugins.appointment.business.user.User;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFilterDTO;
 import fr.paris.lutece.portal.service.plugin.Plugin;
+import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.util.sql.DAOUtil;
 import jakarta.enterprise.context.ApplicationScoped;
 import org.apache.commons.collections.CollectionUtils;
@@ -47,6 +48,7 @@ import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -511,6 +513,30 @@ public class AppointmentDAO implements IAppointmentDAO
      * @param daoUtil
      *            the daoutil
      */
+    /**
+     * Parse an hour of the period of a filter (HH:mm, or HH:mm:ss)
+     * 
+     * @param strTime
+     *            the hour
+     * @return the hour, or null if it is empty or malformed
+     */
+    private static LocalTime parseTimeOfSearch( String strTime )
+    {
+        if ( StringUtils.isBlank( strTime ) )
+        {
+            return null;
+        }
+        try
+        {
+            return LocalTime.parse( strTime.trim( ) );
+        }
+        catch( DateTimeParseException e )
+        {
+            AppLogService.debug( "Malformed hour ignored in the appointment filter" );
+            return null;
+        }
+    }
+
     private void addFilterParametersToDAOUtil( AppointmentFilterDTO appointmentFilter, DAOUtil daoUtil )
     {
         int nIndex = 0;
@@ -552,10 +578,11 @@ public class AppointmentDAO implements IAppointmentDAO
         if ( appointmentFilter.getStartingDateOfSearch( ) != null )
         {
             Timestamp startingTimestamp;
-            if ( StringUtils.isNotEmpty( appointmentFilter.getStartingTimeOfSearch( ) ) )
+            // A malformed hour (kept in the session filter of the back office) is ignored
+            LocalTime startingTime = parseTimeOfSearch( appointmentFilter.getStartingTimeOfSearch( ) );
+            if ( startingTime != null )
             {
-                startingTimestamp = Timestamp.valueOf(
-                        appointmentFilter.getStartingDateOfSearch( ).toLocalDate( ).atTime( LocalTime.parse( appointmentFilter.getStartingTimeOfSearch( ) ) ) );
+                startingTimestamp = Timestamp.valueOf( appointmentFilter.getStartingDateOfSearch( ).toLocalDate( ).atTime( startingTime ) );
             }
             else
             {
@@ -566,10 +593,10 @@ public class AppointmentDAO implements IAppointmentDAO
         if ( appointmentFilter.getEndingDateOfSearch( ) != null )
         {
             Timestamp endingTimestamp;
-            if ( StringUtils.isNotEmpty( appointmentFilter.getEndingTimeOfSearch( ) ) )
+            LocalTime endingTime = parseTimeOfSearch( appointmentFilter.getEndingTimeOfSearch( ) );
+            if ( endingTime != null )
             {
-                endingTimestamp = Timestamp.valueOf(
-                        appointmentFilter.getEndingDateOfSearch( ).toLocalDate( ).atTime( LocalTime.parse( appointmentFilter.getEndingTimeOfSearch( ) ) ) );
+                endingTimestamp = Timestamp.valueOf( appointmentFilter.getEndingDateOfSearch( ).toLocalDate( ).atTime( endingTime ) );
             }
             else
             {
