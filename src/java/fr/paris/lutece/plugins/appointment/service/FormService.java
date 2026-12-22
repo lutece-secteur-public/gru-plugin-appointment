@@ -77,6 +77,8 @@ import fr.paris.lutece.plugins.genericattributes.business.EntryFilter;
 import fr.paris.lutece.plugins.genericattributes.business.EntryHome;
 import jakarta.enterprise.inject.spi.CDI;
 
+import fr.paris.lutece.plugins.genericattributes.util.GenericAttributesUtils;
+import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.util.AppException;
 import fr.paris.lutece.portal.service.util.AppLogService;
 import fr.paris.lutece.util.ReferenceList;
@@ -108,6 +110,41 @@ public final class FormService
      * @return the id of the form created
      */
     public static int copyForm( int nIdForm, String newNameForCopy )
+    {
+        // The copy writes the form and all its children in one transaction: a failure leaves no half copied form.
+        // The entries are copied by plugin-genericattributes, whose own transaction joins this one when both plugins
+        // share the same pool.
+        Plugin plugin = AppointmentPlugin.getPlugin( );
+        Plugin pluginGenericAttributes = GenericAttributesUtils.getPlugin( );
+        int nIdNewForm;
+        TransactionManager.beginTransaction( plugin );
+        TransactionManager.beginTransaction( pluginGenericAttributes );
+        try
+        {
+            nIdNewForm = doCopyForm( nIdForm, newNameForCopy );
+            TransactionManager.commitTransaction( pluginGenericAttributes );
+            TransactionManager.commitTransaction( plugin );
+        }
+        catch( RuntimeException e )
+        {
+            TransactionManager.rollBack( pluginGenericAttributes, e );
+            TransactionManager.rollBack( plugin, e );
+            throw e;
+        }
+        CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new FormEvent( nIdForm ) );
+        return nIdNewForm;
+    }
+
+    /**
+     * Write the copy of a form, inside the transaction opened by {@link #copyForm(int, String)}
+     * 
+     * @param nIdForm
+     *            the Form Id to copy
+     * @param newNameForCopy
+     *            the new Name of the copy
+     * @return the id of the form created
+     */
+    private static int doCopyForm( int nIdForm, String newNameForCopy )
     {
         // Build the simple form to copy with the values of the original form
         AppointmentFormDTO appointmentForm = buildAppointmentForm( nIdForm, 0 );
@@ -226,7 +263,6 @@ public final class FormService
             entry.setIdResource( nIdNewForm );
             EntryHome.copy( entry );
         }
-        CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new FormEvent( nIdForm ) );
         return nIdNewForm;
     }
 
@@ -251,6 +287,33 @@ public final class FormService
      */
     public static int createAppointmentForm( AppointmentFormDTO appointmentForm )
     {
+        // The form and all its children are written in one transaction: a failure leaves no half created form
+        Plugin plugin = AppointmentPlugin.getPlugin( );
+        int nIdForm;
+        TransactionManager.beginTransaction( plugin );
+        try
+        {
+            nIdForm = doCreateAppointmentForm( appointmentForm );
+            TransactionManager.commitTransaction( plugin );
+        }
+        catch( RuntimeException e )
+        {
+            TransactionManager.rollBack( plugin, e );
+            throw e;
+        }
+        CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new FormEvent( nIdForm ) );
+        return nIdForm;
+    }
+
+    /**
+     * Write a form and its children, inside the transaction opened by {@link #createAppointmentForm(AppointmentFormDTO)}
+     * 
+     * @param appointmentForm
+     *            the appointmentForm DTO
+     * @return the id of the form created
+     */
+    private static int doCreateAppointmentForm( AppointmentFormDTO appointmentForm )
+    {
         Form form = FormService.createForm( appointmentForm );
         int nIdForm = form.getIdForm( );
         FormMessageService.createFormMessageWithDefaultValues( nIdForm );
@@ -271,7 +334,6 @@ public final class FormService
             WorkingDayService.generateWorkingDayAndListTimeSlot( reservationRule.getIdReservationRule( ), dayOfWeek, startingTime, endingTime, nDuration,
                     nMaxCapacity );
         }
-        CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new FormEvent( nIdForm ) );
         return nIdForm;
     }
 

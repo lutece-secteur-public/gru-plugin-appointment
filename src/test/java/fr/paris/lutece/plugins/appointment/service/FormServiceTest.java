@@ -187,6 +187,83 @@ public class FormServiceTest extends LuteceTestCase
         cleanForm( nIdForm );
     }
 
+    /**
+     * A creation that fails in the middle (after the form, its display, its rules and its week definition are written)
+     * leaves no row in the database
+     */
+    @Test
+    public void testCreateAppointmentFormFailureLeavesNoRow( )
+    {
+        String strTitle = "Title Form Failed Creation";
+        cleanFormByTitle( strTitle );
+        int [ ] countsBefore = countFormRows( );
+
+        AppointmentFormDTO appointmentForm = buildAppointmentForm( );
+        appointmentForm.setTitle( strTitle );
+        // The ending time is parsed after the first inserts: the creation fails in the middle
+        appointmentForm.setTimeEnd( "not a time" );
+
+        assertThrows( RuntimeException.class, ( ) -> FormService.createAppointmentForm( appointmentForm ) );
+
+        assertEquals( 0, FormService.findFormsByTitle( strTitle ).size( ) );
+        assertArrayEquals( countsBefore, countFormRows( ) );
+
+        // The next creation still works
+        int nIdForm = FormService.createAppointmentForm( buildAppointmentForm( ) );
+        assertEquals( 1, FormService.findFormsByTitle( TITLE_FORM ).size( ) );
+        cleanForm( nIdForm );
+    }
+
+    /**
+     * A copy that fails in the middle (after the form, its display, its rules and its planning are copied) leaves no
+     * row of the copy in the database
+     */
+    @Test
+    public void testCopyFormFailureLeavesNoRow( )
+    {
+        String strCopyTitle = "Failed Copy";
+        cleanFormByTitle( strCopyTitle );
+        int nIdForm = FormService.createAppointmentForm( buildAppointmentForm( ) );
+        // Without its messages, the copy fails after the planning is copied
+        FormMessage formMessage = FormMessageHome.findByIdForm( nIdForm );
+        FormMessageHome.delete( formMessage.getIdFormMessage( ) );
+        int [ ] countsBefore = countFormRows( );
+
+        assertThrows( RuntimeException.class, ( ) -> FormService.copyForm( nIdForm, strCopyTitle ) );
+
+        assertEquals( 0, FormService.findFormsByTitle( strCopyTitle ).size( ) );
+        assertArrayEquals( countsBefore, countFormRows( ) );
+        cleanForm( nIdForm );
+    }
+
+    private static final String [ ] FORM_TABLES = {
+            "appointment_form", "appointment_display", "appointment_localization", "appointment_form_rule", "appointment_form_message",
+            "appointment_reservation_rule", "appointment_week_definition", "appointment_working_day", "appointment_time_slot", "appointment_closing_day",
+            "appointment_slot", "genatt_entry", "genatt_field"
+    };
+
+    /**
+     * Count the rows of the tables written by the creation and the copy of a form
+     * 
+     * @return the number of rows of each table of FORM_TABLES
+     */
+    private static int [ ] countFormRows( )
+    {
+        int [ ] counts = new int [ FORM_TABLES.length];
+        for ( int i = 0; i < FORM_TABLES.length; i++ )
+        {
+            try ( DAOUtil daoUtil = new DAOUtil( "SELECT COUNT(*) FROM " + FORM_TABLES [i] ) )
+            {
+                daoUtil.executeQuery( );
+                if ( daoUtil.next( ) )
+                {
+                    counts [i] = daoUtil.getInt( 1 );
+                }
+            }
+        }
+        return counts;
+    }
+
     public static void cleanForm( int nIdForm )
     {
         if ( nIdForm != -1 )
