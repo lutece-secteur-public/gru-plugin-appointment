@@ -72,7 +72,7 @@ public class AppointmentDAO implements IAppointmentDAO
     private static final String SQL_QUERY_SELECT = SQL_QUERY_SELECT_COLUMNS + "FROM appointment_appointment appointment WHERE id_appointment = ?";
     private static final String SQL_QUERY_SELECT_BY_ID_USER = SQL_QUERY_SELECT_COLUMNS + "FROM appointment_appointment appointment WHERE id_user = ?";
     private static final String SQL_QUERY_SELECT_BY_GUID_USER = SQL_QUERY_SELECT_COLUMNS
-            + "FROM appointment_appointment appointment join appointment_user user on (user.id_user = appointment.id_user and user.guid = ?)";
+            + "FROM appointment_appointment appointment join appointment_user usr on (usr.id_user = appointment.id_user and usr.guid = ?)";
     private static final String SQL_QUERY_SELECT_BY_ID_SLOT = SQL_QUERY_SELECT_COLUMNS
             + ",appt_slot.nb_places FROM appointment_appointment appointment INNER JOIN appointment_appointment_slot appt_slot on ( appt_slot.id_appointment = appointment.id_appointment and appt_slot.id_slot= ? )";
     private static final String SQL_QUERY_SELECT_BY_REFERENCE = SQL_QUERY_SELECT_COLUMNS + "FROM appointment_appointment appointment WHERE reference = ?";
@@ -82,14 +82,14 @@ public class AppointmentDAO implements IAppointmentDAO
             + " INNER JOIN appointment_appointment_slot appt_slot on(appt_slot.id_appointment = appointment.id_appointment) INNER JOIN appointment_slot slot ON (appt_slot.id_slot = slot.id_slot) WHERE slot.id_form = ?";
     private static final String SQL_QUERY_SELECT_BY_FILTER = "SELECT "
             + " app.id_appointment, app.reference, app.nb_places, app.is_cancelled, app.id_action_cancelled, app.id_action_reported, app.notification, app.id_admin_user, app.admin_access_code_create, app.id_user, app.date_appointment_create, "
-            + " user.id_user, user.guid, user.first_name, user.last_name, user.email, user.phone_number, "
+            + " usr.id_user, usr.guid, usr.first_name, usr.last_name, usr.email, usr.phone_number, "
             + " slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_remaining_places, slot.nb_places_taken, slot.id_form "
-            + " FROM appointment_appointment app " + "INNER JOIN appointment_user user ON app.id_user = user.id_user "
+            + " FROM appointment_appointment app " + "INNER JOIN appointment_user usr ON app.id_user = usr.id_user "
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
             + " INNER JOIN appointment_slot slot ON app_slot.id_slot = slot.id_slot WHERE id_form != 0";
     private static final String SQL_QUERY_SELECT_IDS_BY_FILTER = "SELECT "
             + " app.id_appointment"
-            + " FROM appointment_appointment app " + "INNER JOIN appointment_user user ON app.id_user = user.id_user "
+            + " FROM appointment_appointment app " + "INNER JOIN appointment_user usr ON app.id_user = usr.id_user "
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
             + " INNER JOIN appointment_slot slot ON app_slot.id_slot = slot.id_slot WHERE id_form != 0";
 
@@ -101,21 +101,21 @@ public class AppointmentDAO implements IAppointmentDAO
             + ",appt_slot.nb_places FROM appointment_appointment appointment INNER JOIN appointment_appointment_slot appt_slot on ( appt_slot.id_appointment = appointment.id_appointment ) where appt_slot.id_slot IN(";
 
     private static final String SQL_QUERY_SELECT_BY_EMAIL_AND_CATEGORY = " Select app.id_appointment, app.reference, app.nb_places, app.is_cancelled, app.id_action_cancelled, app.id_action_reported, app.notification, app.id_admin_user, app.admin_access_code_create, app.id_user, app.date_appointment_create,  "
-            + "user.id_user, user.guid, user.first_name, user.last_name, user.email, user.phone_number, "
+            + "usr.id_user, usr.guid, usr.first_name, usr.last_name, usr.email, usr.phone_number, "
             + "slot.id_slot, slot.starting_date_time, slot.ending_date_time, slot.is_open, slot.is_specific, slot.max_capacity, slot.nb_remaining_places, slot.nb_remaining_places, slot.nb_places_taken, slot.id_form "
             + "from appointment_appointment app JOIN appointment_appointment_slot appSlot ON app.id_appointment = appSlot.id_appointment "
-            + "JOIN appointment_user user ON user.id_user = app.id_user and user.email = ? " + "JOIN appointment_slot slot ON slot.id_slot = appSlot.id_slot "
+            + "JOIN appointment_user usr ON usr.id_user = app.id_user and usr.email = ? " + "JOIN appointment_slot slot ON slot.id_slot = appSlot.id_slot "
             + "JOIN appointment_form form ON form.id_form = slot.id_form "
             + "JOIN appointment_category cat on cat.id_category = form.id_category and cat.id_category = ? ";
 
     private static final String SQL_QUERY_SELECT_ID = "SELECT id_appointment FROM appointment_appointment ";
-    private static final String SQL_FILTER_FIRST_NAME = "UPPER(user.first_name) LIKE ?";
-    private static final String SQL_FILTER_LAST_NAME = "UPPER(user.last_name) LIKE ?";
-    private static final String SQL_FILTER_EMAIL = "UPPER(user.email) LIKE ?";
-    private static final String SQL_FILTER_EMAIL_EXACT = "UPPER(user.email) = ?";
-    private static final String SQL_FILTER_PHONE_NUMBER = "UPPER(user.phone_number) LIKE ?";
+    private static final String SQL_FILTER_FIRST_NAME = "UPPER(usr.first_name) LIKE ?";
+    private static final String SQL_FILTER_LAST_NAME = "UPPER(usr.last_name) LIKE ?";
+    private static final String SQL_FILTER_EMAIL = "UPPER(usr.email) LIKE ?";
+    private static final String SQL_FILTER_EMAIL_EXACT = "UPPER(usr.email) = ?";
+    private static final String SQL_FILTER_PHONE_NUMBER = "UPPER(usr.phone_number) LIKE ?";
     private static final String SQL_FILTER_ID_FORM = "slot.id_form = ?";
-    private static final String SQL_FILTER_GUID = "user.guid = ?";
+    private static final String SQL_FILTER_GUID = "usr.guid = ?";
     private static final String SQL_FILTER_STATUS = "app.is_cancelled = ?";
     private static final String SQL_QUERY_COUNT_UPCOMING_BY_ID_ADMIN_USER = "SELECT COUNT(DISTINCT app.id_appointment) FROM appointment_appointment app"
             + " INNER JOIN appointment_appointment_slot app_slot ON app.id_appointment = app_slot.id_appointment"
@@ -126,10 +126,10 @@ public class AppointmentDAO implements IAppointmentDAO
     private static final String SQL_FILTER_ID_LIST_START = "app.id_appointment IN ( ";
     private static final String SQL_FILTER_ID_LIST_END = " ) ";
 
-    private static final String SQL_SORT_USER_LAST_NAME = "user.last_name";
-    private static final String SQL_SORT_USER_FIRST_NAME = "user.first_name";
-    private static final String SQL_SORT_USER_EMAIL = "user.email";
-    private static final String SQL_SORT_USER_PHONE_NUMBER = "user.phone_number";
+    private static final String SQL_SORT_USER_LAST_NAME = "usr.last_name";
+    private static final String SQL_SORT_USER_FIRST_NAME = "usr.first_name";
+    private static final String SQL_SORT_USER_EMAIL = "usr.email";
+    private static final String SQL_SORT_USER_PHONE_NUMBER = "usr.phone_number";
     private static final String SQL_SORT_APP_NB_PLACES = "app.nb_places";
     private static final String SQL_SORT_SLOT_STARTING_DATE_TIME = "slot.starting_date_time";
     private static final String SQL_SORT_APP_ID_ADMIN_USER = "app.id_admin_user";
