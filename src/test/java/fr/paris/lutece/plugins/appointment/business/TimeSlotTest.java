@@ -168,6 +168,42 @@ public final class TimeSlotTest extends LuteceTestCase
     }
 
     /**
+     * The time slots of a working day are read by starting time, whatever the order they were stored in
+     */
+    @Test
+    public void testFindByIdWorkingDayOrderedByStartingTime( )
+    {
+        Form form = FormTest.buildForm1( );
+        FormHome.create( form );
+        ReservationRule reservationRule = Commons.buildReservationRule( form.getIdForm( ) );
+        ReservationRuleHome.create( reservationRule );
+        WorkingDay workingDay = WorkingDayTest.buildWorkingDay( );
+        workingDay.setIdReservationRule( reservationRule.getIdReservationRule( ) );
+        WorkingDayHome.create( workingDay );
+
+        // The latest time slot is stored first
+        TimeSlot timeSlotLate = buildTimeSlot( STARTING_TIME_2, ENDING_TIME_2, IS_OPEN_1, MAX_CAPACITY_1, workingDay.getIdWorkingDay( ) );
+        TimeSlotHome.create( timeSlotLate );
+        TimeSlot timeSlotEarly = buildTimeSlot( STARTING_TIME_1, ENDING_TIME_1, IS_OPEN_1, MAX_CAPACITY_1, workingDay.getIdWorkingDay( ) );
+        TimeSlotHome.create( timeSlotEarly );
+
+        try
+        {
+            List<LocalTime> listStartingTimes = TimeSlotHome.findByIdWorkingDay( workingDay.getIdWorkingDay( ) ).stream( ).map( TimeSlot::getStartingTime )
+                    .toList( );
+            assertEquals( List.of( STARTING_TIME_1, STARTING_TIME_2 ), listStartingTimes );
+        }
+        finally
+        {
+            TimeSlotHome.delete( timeSlotEarly.getIdTimeSlot( ) );
+            TimeSlotHome.delete( timeSlotLate.getIdTimeSlot( ) );
+            WorkingDayHome.delete( workingDay.getIdWorkingDay( ) );
+            ReservationRuleHome.delete( reservationRule.getIdReservationRule( ) );
+            FormHome.delete( form.getIdForm( ) );
+        }
+    }
+
+    /**
      * build a TimeSlot Business Object
      * 
      * @return the timeSlot
