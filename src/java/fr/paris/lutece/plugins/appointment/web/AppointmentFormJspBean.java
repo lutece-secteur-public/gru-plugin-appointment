@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -60,7 +61,6 @@ import fr.paris.lutece.plugins.appointment.business.form.FormHome;
 import fr.paris.lutece.plugins.appointment.business.message.FormMessage;
 import fr.paris.lutece.plugins.appointment.business.message.FormMessageHome;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
-import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentUtilities;
@@ -341,7 +341,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         	_accessControlService.linkResourceToAccessControl( nIdForm, Form.RESOURCE_TYPE, idAccessControl );
         }
 
-        LOGGER.info( LogUtilities.buildLog( ACTION_CREATE_APPOINTMENTFORM, Integer.toString( nIdForm ), getUser( ) ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_CREATE, "appointment.createForm", Map.of( "id_form", nIdForm ) );
         addInfo( INFO_APPOINTMENTFORM_CREATED, getLocale( ) );
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
     }
@@ -419,7 +419,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         }
 
         FormService.removeForm( nIdForm );
-        LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENTFORM, strIdForm, getUser( ) ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeForm", Map.of( "id_form", nIdForm ) );
         addInfo( INFO_APPOINTMENTFORM_REMOVED, getLocale( ) );
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
     }
@@ -543,7 +543,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         _appointmentFormDTO.setIsActive( appointmentFormDb.getIsActive( ) );
         FormService.updateGlobalParameters( _appointmentFormDTO );
         _appointmentFormDTO = null;
-        LOGGER.info( LogUtilities.buildLog( ACTION_MODIFY_APPOINTMENTFORM, strIdForm, getUser( ) ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifyForm", Map.of( "id_form", nIdForm ) );
         addInfo( INFO_APPOINTMENTFORM_UPDATED, getLocale( ) );
         return redirect( request, VIEW_MODIFY_APPOINTMENTFORM, PARAMETER_ID_FORM, nIdForm );
     }
@@ -591,7 +591,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
             }
             form.setIsActive( !form.getIsActive( ) );
             FormService.updateForm( form );
-            LOGGER.info( LogUtilities.buildLog( ACTION_DO_CHANGE_FORM_ACTIVATION, strIdForm, getUser( ) ) );
+            logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifyFormActivation", Map.of( "id_form", form.getIdForm( ), "active", form.getIsActive( ) ) );
         }
         if ( Boolean.TRUE.equals( Boolean.valueOf( request.getParameter( PARAMETER_FROM_DASHBOARD ) ) ) )
         {
@@ -629,7 +629,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             String newNameForCopy = I18nService.getLocalizedString( PROPERTY_COPY_OF_FORM, request.getLocale( ) ) + formToCopy.getTitle( );
             int nIdCopyForm = FormService.copyForm( nIdForm, newNameForCopy );
-            LOGGER.info( LogUtilities.buildLog( ACTION_DO_COPY_FORM, String.valueOf( nIdCopyForm ), getUser( ) ) );
+            logAdminAction( AccessLoggerConstants.EVENT_TYPE_CREATE, "appointment.copyForm", Map.of( "id_form", nIdCopyForm, "id_form_source", nIdForm ) );
         }
         return getManageAppointmentForms( request );
     }
@@ -694,7 +694,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
             formMessage.setIdFormMessage( nIdFormMessage );
             formMessage.setIdForm( nIdForm );
             FormMessageHome.update( formMessage );
-            LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_FORM_MESSAGES, strIdForm, getUser( ) ) );
+            logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifyFormMessages", Map.of( "id_form", nIdForm ) );
             addInfo( INFO_APPOINTMENTFORM_MESSAGES_MODIFIED, getLocale( ) );
         }
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );

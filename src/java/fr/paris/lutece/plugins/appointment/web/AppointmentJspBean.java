@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -72,7 +73,6 @@ import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.exception.AppointmentSavedException;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
-import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResponseService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentService;
@@ -772,7 +772,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         Integer idForm = getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_DELETE_APPOINTMENT ).getIdForm( );
         AppointmentService.deleteAppointment( nIdAppointment );
         releaseChangeDateHolds( request, nIdAppointment );
-        LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeAppointment", Map.of( "id_appointment", nIdAppointment ) );
         addInfo( INFO_APPOINTMENT_REMOVED, getLocale( ) );
 
         return redirect( request, VIEW_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, idForm );
@@ -824,7 +824,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             for ( String strIdAppointment : tabIdAppointmentToDelete )
             {
                 AppointmentService.deleteAppointment( Integer.valueOf( strIdAppointment ) );
-                LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, strIdAppointment, getUser( ) ) );
+                logAdminAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeAppointment", Map.of( "id_appointment", Integer.valueOf( strIdAppointment ) ) );
             }
             addInfo( INFO_APPOINTMENT_MASSREMOVED, getLocale( ) );
         }
@@ -1587,7 +1587,8 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         _nNbPlacesToTake = 0;
         // the holds of the slots booked are given back by the save
         _mapChangeDateHolds.remove( nIdAppointmentMoved );
-        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
+        logAdminAction( nIdAppointmentMoved == 0 ? AccessLoggerConstants.EVENT_TYPE_CREATE : AccessLoggerConstants.EVENT_TYPE_MODIFY,
+                nIdAppointmentMoved == 0 ? "appointment.createAppointment" : "appointment.modifyAppointment", Map.of( "id_appointment", nIdAppointment ) );
         addInfo( INFO_APPOINTMENT_CREATED, getLocale( ) );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
         Map<String, String> additionalParameters = new HashMap<>( );
@@ -1930,7 +1931,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                 {
                     releaseChangeDateHolds( request, nIdAppointment );
                 }
-                LOGGER.info( LogUtilities.buildLog( ACTION_DO_CHANGE_APPOINTMENT_STATUS, strIdAppointment, getUser( ) ) );
+                logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifyAppointmentStatus", Map.of( "id_appointment", appointment.getIdAppointment( ), "cancelled", bStatusCancelled ) );
             }
             return redirect( request, VIEW_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, slot.getIdForm( ) );
         }

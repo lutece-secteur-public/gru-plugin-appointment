@@ -34,6 +34,12 @@ Once the development is done on the plugin, you have to build it with :
 mvn clean install -Dmaven.test.skip=true
 and put the plugin-appointment-XXX.jar created on the target directory site-rendezvous-integration-XXX\WEB-INF\lib of the webapp of your tomcat, to replace the old jar. It will avoid you to create again the site with the jar you've just built.
 
+## Logs
+
+Each class has its own logger, whose name is the full name of the class: the messages of the plugin are on `fr.paris.lutece.plugins.appointment` and below (they were written on `lutece.application`). The level is the one of `fr.paris.lutece` in the `log4j2.xml` of the core (`info`). On a site with Open Liberty that declares it, the environment variable `LUTECE_TRACE_EXTRA=fr.paris.lutece.plugins.appointment.*=fine` gives the `debug` messages of this plugin only.
+
+The access log of the core (`lutece.accessLogger.BO`) keeps who created, copied, modified, enabled, disabled or removed a form, its messages, its weeks and slots, and who created, modified, cancelled or removed an appointment: the ids only. An action on several slots gives one line. A workflow action refused to a visitor is counted at `warn` on `lutece.security`.
+
 ## Running the tests
 
 The plugin appointment have junit tests suites.

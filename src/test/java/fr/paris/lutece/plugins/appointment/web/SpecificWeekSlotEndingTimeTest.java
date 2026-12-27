@@ -33,6 +33,12 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import java.util.ArrayList;
+import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.LogManager;
 import java.lang.reflect.Field;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -243,5 +249,77 @@ public class SpecificWeekSlotEndingTimeTest extends LuteceTestCase
         fieldResponse.setAccessible( true );
         fieldResponse.set( ( (WeldClientProxy) instance ).getMetadata( ).getContextualInstance( ), new MockHttpServletResponse( ) );
         return instance;
+    }
+
+    /**
+     * A modification of several slots gives one line in the access log, a refused one gives none
+     */
+    @Test
+    public void testAccessLogOfTheModificationOfSeveralSlots( ) throws Exception
+    {
+        bookSlotB( );
+
+        List<String> listRefused = capture( "lutece.accessLogger.BO", ( ) -> modifySlots( "10:45", _slotA ) );
+        assertTrue( listRefused.stream( ).noneMatch( line -> line.contains( "appointment.modifyListSlot" ) ), listRefused.toString( ) );
+
+        List<String> listDone = capture( "lutece.accessLogger.BO", ( ) -> modifySlots( "", _slotA, _slotB ) ).stream( )
+                .filter( line -> line.contains( "appointment.modifyListSlot" ) ).toList( );
+        assertEquals( 1, listDone.size( ), listDone.toString( ) );
+        assertTrue( listDone.get( 0 ).contains( "\"slots\":2" ) && listDone.get( 0 ).contains( "\"id_form\":" + _nIdForm ), listDone.toString( ) );
+        assertFalse( listDone.get( 0 ).contains( _appointment.getLastName( ) ), listDone.toString( ) );
+    }
+
+    private void modifySlots( String strEndingTime, Slot... slots ) throws Exception
+    {
+        MockHttpServletRequest request = new MockHttpServletRequest( );
+        SpecificWeekJspBean instance = bean( request );
+        StringBuilder sbSlots = new StringBuilder( );
+        for ( Slot slot : slots )
+        {
+            sbSlots.append( sbSlots.length( ) == 0 ? "" : "," ).append( "{\"idSlot\":" ).append( slot.getIdSlot( ) ).append( ",\"startingDateTime\":\"" )
+                    .append( slot.getStartingDateTime( ) ).append( "\",\"startingTime\":\"" ).append( slot.getStartingDateTime( ).toLocalTime( ) )
+                    .append( "\",\"endingDateTime\":\"" ).append( slot.getEndingDateTime( ) ).append( "\",\"endingTime\":\"" )
+                    .append( slot.getEndingDateTime( ).toLocalTime( ) ).append( "\",\"isOpen\":true,\"isSpecific\":true,\"idForm\":" ).append( _nIdForm )
+                    .append( ",\"date\":\"" ).append( DAY ).append( "\",\"maxCapacity\":3}" );
+        }
+        request.addParameter( "id_form", String.valueOf( _nIdForm ) );
+        request.addParameter( "capacity", "new_cap" );
+        request.addParameter( "max_capacity", "4" );
+        request.addParameter( "ending_time", strEndingTime );
+        request.addParameter( "shift_slot", "false" );
+        request.addParameter( "is_open", "true" );
+        request.addParameter( "date_of_display", DAY.toString( ) );
+        request.addParameter( "slotsData", "[" + sbSlots + "]" );
+        instance.doModifyListSlots( request );
+    }
+
+    private static List<String> capture( String strLogger, ThrowingRunnable action ) throws Exception
+    {
+        List<String> listLines = new ArrayList<>( );
+        AbstractAppender appender = new AbstractAppender( "junit-capture", null, null, true, Property.EMPTY_ARRAY )
+        {
+            @Override
+            public void append( LogEvent event )
+            {
+                listLines.add( event.getLevel( ) + " " + event.getMessage( ).getFormattedMessage( ) + ( event.getThrown( ) == null ? "" : " " + event.getThrown( ) ) );
+            }
+        };
+        appender.start( );
+        Logger logger = (Logger) LogManager.getLogger( strLogger );
+        logger.addAppender( appender );
+        try
+        {
+            action.run( );
+        }
+        finally
+        {
+            logger.removeAppender( appender );
+        }
+        return listLines;
+    }
+
+    private interface ThrowingRunnable
+    {
+        void run( ) throws Exception;
     }
 }

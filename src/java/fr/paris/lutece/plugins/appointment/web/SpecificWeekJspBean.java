@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import java.io.IOException;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -65,7 +66,6 @@ import fr.paris.lutece.plugins.appointment.business.planning.WorkingDay;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Period;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
-import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResourceIdService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentUtilities;
@@ -399,7 +399,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             ClosingDayService.removeClosingDay( closingDay );
         }
         SlotSafeService.updateSlot( _slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
-        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, strIdSlot, getUser( ) ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifySlot", Map.of( "id_form", _slot.getIdForm( ), "id_slot", _slot.getIdSlot( ) ) );
         addInfo( MESSAGE_INFO_SLOT_UPDATED, getLocale( ) );
         boolean appointmentsImpacted = !AppointmentUtilities.checkNoValidatedAppointmentsOnThisSlot( _slot );
         if ( appointmentsImpacted && bOpeningHasChanged )
@@ -663,6 +663,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         boolean bNoApptImpacted = true;
         LocalDate dateSlot = null;
         StringBuilder sbAlert = new StringBuilder( );
+        List<Integer> listIdSlotUpdated = new ArrayList<>( );
 
         for ( Slot slot : listSlot )
         {
@@ -718,7 +719,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
                 {
                     appointmentsImpacted = true;
                 }
-                LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, String.valueOf( slot.getIdSlot( ) ), getUser( ) ) );
+                listIdSlotUpdated.add( slot.getIdSlot( ) );
 
                 if ( slot.getMaxCapacity( ) < slot.getNbPlacesTaken( ) )
                 {
@@ -728,6 +729,13 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
                     sbAlert.append( ", " );
                 }
             }
+        }
+
+        if ( !listIdSlotUpdated.isEmpty( ) )
+        {
+            // one line for the action: it may change hundreds of slots
+            logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.modifyListSlot", Map.of( "id_form", listSlot.get( 0 ).getIdForm( ), "slots", listIdSlotUpdated.size( ),
+                    "id_slot_first", listIdSlotUpdated.get( 0 ), "id_slot_last", listIdSlotUpdated.get( listIdSlotUpdated.size( ) - 1 ) ) );
         }
 
         if ( appointmentsImpacted && bOpeningHasChanged )
