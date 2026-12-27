@@ -88,7 +88,8 @@ import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
 import fr.paris.lutece.portal.service.security.LuteceUser;
 import fr.paris.lutece.portal.service.security.SecurityService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.util.beanvalidation.BeanValidationUtil;
 import fr.paris.lutece.util.http.SecurityUtil;
@@ -101,6 +102,7 @@ import fr.paris.lutece.util.http.SecurityUtil;
  */
 public final class AppointmentUtilities
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     public static final String ERROR_MESSAGE_EMPTY_CONFIRM_EMAIL = "appointment.validation.appointment.EmailConfirmation.email";
     public static final String ERROR_MESSAGE_CONFIRM_EMAIL = "appointment.message.error.confirmEmail";
@@ -375,7 +377,7 @@ public final class AppointmentUtilities
             LocalDateTime startingDateTime = getStartingDateTime( appointmentDTO );
             if ( startingDateTime == null )
             {
-                AppLogService.error( "Error checkNbMaxAppointmentsOnAGivenPeriod, startingDateTime is null" );
+                LOGGER.error( "Error checkNbMaxAppointmentsOnAGivenPeriod, startingDateTime is null" );
                 return false;
             }
             LocalDate dateOfTheAppointment = startingDateTime.toLocalDate( );
@@ -833,7 +835,7 @@ public final class AppointmentUtilities
             {
                 computeOfferedSeats( SlotService.findSlotById( slot.getIdSlot( ) ), appointmentDTO, maxPeoplePerAppointment );
             }
-            AppLogService.debug( "Places of the slots of the form {} not held: cap of the places held from the client address reached",
+            LOGGER.debug( "Places of the slots of the form {} not held: cap of the places held from the client address reached",
                     appointmentDTO.getIdForm( ) );
             return result;
         }
@@ -1569,7 +1571,7 @@ public final class AppointmentUtilities
             }
     		catch ( NullPointerException e)
     		{
-                AppLogService.error( "Error when retrieving appointment's phone number value", e );
+                LOGGER.error( "Error when retrieving appointment's phone number value", e );
     		}
     	}
     }

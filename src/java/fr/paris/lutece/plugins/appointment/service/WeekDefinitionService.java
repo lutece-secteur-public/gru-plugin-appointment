@@ -53,7 +53,8 @@ import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
 import fr.paris.lutece.portal.service.util.AppException;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.ReferenceList;
 import fr.paris.lutece.util.sql.TransactionManager;
 
@@ -65,6 +66,7 @@ import fr.paris.lutece.util.sql.TransactionManager;
  */
 public final class WeekDefinitionService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     /**
      * Private constructor - this class does not need to be instantiated
@@ -601,7 +603,7 @@ public final class WeekDefinitionService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            AppLogService.error( "Error assign week: {}", e.getMessage( ), e );
+            LOGGER.error( "Error assign week: {}", e.getMessage( ), e );
             throw new AppException( e.getMessage( ), e );
 
         }

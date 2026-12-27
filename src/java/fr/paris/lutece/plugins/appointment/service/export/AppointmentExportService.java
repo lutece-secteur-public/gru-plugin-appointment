@@ -77,12 +77,14 @@ import jakarta.enterprise.inject.spi.CDI;
 
 import fr.paris.lutece.plugins.workflowcore.service.state.StateService;
 import fr.paris.lutece.portal.service.i18n.I18nService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
 import fr.paris.lutece.util.ReferenceList;
 
 public final class AppointmentExportService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     private static final String KEY_RESOURCE_TYPE = "appointment.name";
     private static final String KEY_COLUMN_FORM_CATEGORY = "appointment.manageAppointments.columnFormCategory";
@@ -190,7 +192,7 @@ public final class AppointmentExportService
         }
         catch( IOException e )
         {
-            AppLogService.error( e );
+            LOGGER.error( e );
         }
     }
 

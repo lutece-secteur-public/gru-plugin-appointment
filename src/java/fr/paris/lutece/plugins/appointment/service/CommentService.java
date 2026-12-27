@@ -63,11 +63,13 @@ import fr.paris.lutece.portal.service.mail.MailService;
 import fr.paris.lutece.portal.service.mailinglist.AdminMailingListService;
 import fr.paris.lutece.portal.service.template.AppTemplateService;
 import fr.paris.lutece.portal.service.template.HtmlMarkup;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 
 public class CommentService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     // TEMPLATES
     private static final String TEMPLATE_TASK_NOTIFY_MAIL = "admin/plugins/appointment/notification/task_notify_comment_mail.html";
 
@@ -346,7 +348,7 @@ public class CommentService
         }
         catch( RichTextParsingException e )
         {
-            AppLogService.error( "The message of the comment notification could not be converted", e );
+            LOGGER.error( "The message of the comment notification could not be converted", e );
             strMessage = StringUtils.defaultString( config.getMessage( ) );
         }
         model.put( MARK_MESSAGE, HtmlMarkup.of( strMessage ) );

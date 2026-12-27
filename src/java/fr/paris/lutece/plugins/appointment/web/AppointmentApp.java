@@ -122,7 +122,8 @@ import fr.paris.lutece.portal.service.security.SecurityService;
 import fr.paris.lutece.portal.service.security.UserNotSignedException;
 import fr.paris.lutece.portal.service.template.AppTemplateService;
 import fr.paris.lutece.portal.service.template.HtmlMarkup;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
@@ -150,6 +151,7 @@ import fr.paris.lutece.util.url.UrlItem;
 @Controller( xpageName = AppointmentApp.XPAGE_NAME, pageTitleI18nKey = AppointmentApp.MESSAGE_DEFAULT_PAGE_TITLE, pagePathI18nKey = AppointmentApp.MESSAGE_DEFAULT_PATH )
 public class AppointmentApp extends MVCApplication
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     /**
      * Default page of XPages of this app
@@ -1175,9 +1177,9 @@ public class AppointmentApp extends MVCApplication
         catch( AppointmentSavedException e )
         {
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            AppLogService.error( "Error Save appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "Error Save appointment: {}", e.getMessage( ), e );
         }
-        AppLogService.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), null ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), null ) );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
         _nNbPlacesToTake = 0;
         int nIdForm = _validatedAppointment.getIdForm( );
@@ -1590,7 +1592,7 @@ public class AppointmentApp extends MVCApplication
                         }
                         else
                         {
-                            AppLogService.error( "Error Workflow", e );
+                            LOGGER.error( "Error Workflow", e );
                             addError( MESSAGE_CANCEL_NOT_POSSIBLE, getLocale( request ) );
                         }
                         return redirect( request, VIEW_GET_VIEW_CANCEL_APPOINTMENT, mapCancelParameters );
@@ -1600,7 +1602,7 @@ public class AppointmentApp extends MVCApplication
                 {
                     appointment.setIsCancelled( Boolean.TRUE );
                     AppointmentService.updateAppointment( appointment );
-                    AppLogService.info( LogUtilities.buildLog( ACTION_DO_CANCEL_APPOINTMENT, Integer.toString( appointment.getIdAppointment( ) ), null ) );
+                    LOGGER.info( LogUtilities.buildLog( ACTION_DO_CANCEL_APPOINTMENT, Integer.toString( appointment.getIdAppointment( ) ), null ) );
                 }
                 Map<String, String> mapParameters = new HashMap<>( );
                 if ( StringUtils.isNotEmpty( request.getParameter( PARAMETER_FROM_MY_APPOINTMENTS ) ) )
@@ -1958,7 +1960,7 @@ public class AppointmentApp extends MVCApplication
                             {
                                 // strError is the URL of the back-office message page: the task form is displayed again, with the posted values
                                 // and the message of the task
-                                AppLogService.debug( "Validation of the task form of the workflow action {} failed: {}", nIdAction, strError );
+                                LOGGER.debug( "Validation of the task form of the workflow action {} failed: {}", nIdAction, strError );
                                 addError( getTaskFormErrorMessage( request, strError, getLocale( request ) ) );
                                 return getWorkflowActionForm( request );
                             }
@@ -1966,7 +1968,7 @@ public class AppointmentApp extends MVCApplication
                         else
                         {
 
-                            AppLogService.error( "Error Workflow can not process Action" );
+                            LOGGER.error( "Error Workflow can not process Action" );
                             addError( "Error Workflow can not process Action" );
                             return getMyAppointments( request );
                         }
@@ -1985,7 +1987,7 @@ public class AppointmentApp extends MVCApplication
 
                                     if ( apptSlt.getNbPlaces( ) > slt.getNbRemainingPlaces( ) )
                                     {
-                                        AppLogService.error( "Error Workflow: {}", ERROR_MESSAGE_SLOT_FULL );
+                                        LOGGER.error( "Error Workflow: {}", ERROR_MESSAGE_SLOT_FULL );
                                         addError( ERROR_MESSAGE_SLOT_FULL, getLocale( request ) );
                                         return getMyAppointments( request );
 
@@ -2009,7 +2011,7 @@ public class AppointmentApp extends MVCApplication
                     }
                     else
                     {
-                        AppLogService.error( "Error Workflow", e );
+                        LOGGER.error( "Error Workflow", e );
                     }
                 }
 
@@ -2206,7 +2208,7 @@ public class AppointmentApp extends MVCApplication
     {
         if ( !isFrontWorkflowActionAllowed( appointment, nIdForm, nIdAction, request ) )
         {
-            AppLogService.info( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
+            LOGGER.info( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
             SiteMessageService.setMessage( request, MESSAGE_PAGE_ACCESS_DENIED, SiteMessage.TYPE_STOP );
         }
     }

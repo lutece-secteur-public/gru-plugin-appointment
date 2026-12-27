@@ -52,7 +52,8 @@ import fr.paris.lutece.plugins.appointment.business.display.DisplayHome;
 import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
@@ -78,6 +79,7 @@ import jakarta.inject.Named;
 @Controller( controllerJsp = CalendarTemplateJspBean.CONTROLLER_JSP, controllerPath = CalendarTemplateJspBean.CONTROLLER_PATH, right = CalendarTemplateJspBean.RIGHT_MANAGE_CALENDAR_TEMPLATES, securityTokenEnabled = true )
 public class CalendarTemplateJspBean extends AbstractAppointmentJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /**
      * Right to manage appointment calendar templates
      */
@@ -394,7 +396,7 @@ public class CalendarTemplateJspBean extends AbstractAppointmentJspBean
             }
             catch( IOException e )
             {
-                AppLogService.error( e.getMessage( ), e );
+                LOGGER.error( e.getMessage( ), e );
 
                 return redirectView( request, VIEW_MANAGE_CALENDAR_TEMPLATES );
             }

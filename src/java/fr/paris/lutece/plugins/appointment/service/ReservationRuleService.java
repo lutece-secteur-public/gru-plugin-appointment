@@ -59,7 +59,8 @@ import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
 import fr.paris.lutece.portal.service.util.AppException;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.ReferenceList;
 import fr.paris.lutece.util.sql.TransactionManager;
 
@@ -71,6 +72,7 @@ import fr.paris.lutece.util.sql.TransactionManager;
  */
 public final class ReservationRuleService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String CONST_COPY_OF_WEEK = "Copy ";
     private static final String MESSAGE_OLD_WEEK = "appointment.typicalWeek.oldName";
 
@@ -161,7 +163,7 @@ public final class ReservationRuleService
             catch( RuntimeException e )
             {
                 TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-                AppLogService.error( "Error copy typical week: {}", e.getMessage( ), e );
+                LOGGER.error( "Error copy typical week: {}", e.getMessage( ), e );
                 return 0;
             }
         }

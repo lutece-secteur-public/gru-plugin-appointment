@@ -85,7 +85,8 @@ import fr.paris.lutece.portal.service.admin.AccessDeniedException;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.Action;
 import fr.paris.lutece.portal.util.mvc.commons.annotations.View;
@@ -107,6 +108,7 @@ import jakarta.inject.Named;
 @Controller( controllerJsp = TypicalWeekJspBean.JSP_MANAGE_APPOINTMENT_SLOTS, controllerPath = "jsp/admin/plugins/appointment/", right = AppointmentFormJspBean.RIGHT_MANAGEAPPOINTMENTFORM, securityTokenEnabled = true )
 public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /**
      * JSP of this JSP Bean
      */
@@ -304,7 +306,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         }
 
         int nIdreservationRule = ReservationRuleService.createTypicalWeek( _appointmentForm );
-        AppLogService.info( LogUtilities.buildLog( ACTION_MODIFY_ADVANCED_PARAMETERS, strIdForm, getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_MODIFY_ADVANCED_PARAMETERS, strIdForm, getUser( ) ) );
         addInfo( INFO_ADVANCED_PARAMETERS_UPDATED, getLocale( ) );
         return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdreservationRule );
     }
@@ -414,7 +416,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         }
         ReservationRuleService.updateAdvancedParameters( _appointmentForm );
 
-        AppLogService.info( LogUtilities.buildLog( ACTION_MODIFY_ADVANCED_PARAMETERS, String.valueOf( _appointmentForm.getIdForm( ) ), getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_MODIFY_ADVANCED_PARAMETERS, String.valueOf( _appointmentForm.getIdForm( ) ), getUser( ) ) );
         addInfo( INFO_ADVANCED_PARAMETERS_UPDATED, getLocale( ) );
         return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, _appointmentForm.getIdForm( ), PARAMETER_ID_RULE,
                 _appointmentForm.getIdReservationRule( ) );
@@ -728,7 +730,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         }
         TimeSlotService.updateTimeSlot( _timeSlot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
 
-        AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_TIME_SLOT, strIdTimeSlot, getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_TIME_SLOT, strIdTimeSlot, getUser( ) ) );
         addInfo( MESSAGE_INFO_SLOT_UPDATED, getLocale( ) );
         return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
     }
@@ -764,7 +766,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             }
             while ( !strJson.equals( strPrevious ) );
         }
-        AppLogService.debug( "slot - Received strJson : {}", strJson );
+        LOGGER.debug( "slot - Received strJson : {}", strJson );
         ObjectMapper mapper = new ObjectMapper( );
         mapper.registerModule( new JavaTimeModule( ) );
         mapper.configure( DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false );
@@ -783,7 +785,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         catch( IOException e )
         {
 
-            AppLogService.error( "{} {}", MESSAGE_ERROR_PARSING_JSON, e.getMessage( ), e );
+            LOGGER.error( "{} {}", MESSAGE_ERROR_PARSING_JSON, e.getMessage( ), e );
             addError( MESSAGE_ERROR_PARSING_JSON, getLocale( ) );
             return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
 

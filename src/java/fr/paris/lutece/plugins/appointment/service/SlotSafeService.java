@@ -85,7 +85,8 @@ import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.service.admin.AdminUserService;
 import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.util.AppException;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
 import fr.paris.lutece.portal.web.l10n.LocaleService;
@@ -119,6 +120,7 @@ import jakarta.enterprise.inject.spi.CDI;
  */
 public final class SlotSafeService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final String SQL_STATE_CLASS_TRANSACTION_ROLLBACK = "40";
     private static final int DEFAULT_HOLD_MINUTES = 1;
     private static final long MILLIS_PER_MINUTE = 60_000L;
@@ -167,7 +169,7 @@ public final class SlotSafeService
                 TransactionManager.rollBack( plugin );
                 if ( nAttempt == 1 && !bNested && isTransactionRollback( e ) )
                 {
-                    AppLogService.info( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
+                    LOGGER.info( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
                     nAttempt++;
                 }
                 else
@@ -246,7 +248,7 @@ public final class SlotSafeService
             {
                 throw e;
             }
-            AppLogService.debug( "Slot of the form {} starting at {} created by another request", slot.getIdForm( ), slot.getStartingDateTime( ) );
+            LOGGER.debug( "Slot of the form {} starting at {} created by another request", slot.getIdForm( ), slot.getStartingDateTime( ) );
             return slotCreated;
         }
         CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.CREATE ) )
@@ -363,7 +365,7 @@ public final class SlotSafeService
         }
         catch( SlotFullException e )
         {
-            AppLogService.debug( e.getMessage( ) );
+            LOGGER.debug( e.getMessage( ) );
             return false;
         }
         setIdSlot.forEach( SlotSafeService::fireSlotUpdated );
@@ -572,7 +574,7 @@ public final class SlotSafeService
         }
         catch( SlotFullException e )
         {
-            AppLogService.info( "Appointment of the form {} not saved: {}", appointmentDTO.getIdForm( ), e.getMessage( ) );
+            LOGGER.info( "Appointment of the form {} not saved: {}", appointmentDTO.getIdForm( ), e.getMessage( ) );
             throw e;
         }
         appointmentDTO.setIdAppointment( appointment.getIdAppointment( ) );
@@ -622,13 +624,13 @@ public final class SlotSafeService
         }
         catch( Exception e )
         {
-            AppLogService.error( "Initial workflow state of the appointment {} (form {}) not created after the failure of its workflow: {}",
+            LOGGER.error( "Initial workflow state of the appointment {} (form {}) not created after the failure of its workflow: {}",
                     appointment.getIdAppointment( ), nIdForm, e.getMessage( ), e );
         }
         int nIdWorkflow = ( form != null ) ? form.getIdWorkflow( ) : 0;
         if ( bReport )
         {
-            AppLogService.error( "Workflow of the postponement of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the "
+            LOGGER.error( "Workflow of the postponement of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the "
                     + "postponement is kept, the postponement action is to be done by hand{}. Cause: {}", appointment.getIdAppointment( ),
                     appointment.getReference( ), nIdForm, nIdWorkflow,
                     ( strStateCreated != null ) ? "; the workflow resource was missing and is set to the initial state " + strStateCreated : "",
@@ -636,7 +638,7 @@ public final class SlotSafeService
         }
         else
         {
-            AppLogService.error( "Workflow of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the appointment is kept, "
+            LOGGER.error( "Workflow of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the appointment is kept, "
                     + "its workflow state is {}; the reflexive actions of the initial state were not run, to be done by hand. Cause: {}",
                     appointment.getIdAppointment( ), appointment.getReference( ), nIdForm, nIdWorkflow,
                     ( strStateCreated != null ) ? "set to the initial state " + strStateCreated : "the one already recorded (or none)", cause.getMessage( ),
@@ -868,7 +870,7 @@ public final class SlotSafeService
                     }
 
                     // Another action is in progress on the appointment: the postponement is saved, the action is not processed twice
-                    AppLogService.info( "Postponement action skipped for the appointment {}: {}", appointment.getIdAppointment( ), e.getCause( ).getMessage( ) );
+                    LOGGER.info( "Postponement action skipped for the appointment {}: {}", appointment.getIdAppointment( ), e.getCause( ).getMessage( ) );
                 }
 
             }

@@ -80,7 +80,8 @@ import fr.paris.lutece.portal.service.image.ImageResource;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workgroup.AdminWorkgroupService;
@@ -110,6 +111,7 @@ import jakarta.inject.Named;
 @Controller( controllerJsp = "ManageAppointmentForms.jsp", controllerPath = "jsp/admin/plugins/appointment/", right = AppointmentFormJspBean.RIGHT_MANAGEAPPOINTMENTFORM, securityTokenEnabled = true )
 public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     /**
      * Right to manage appointment forms
@@ -339,7 +341,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         	_accessControlService.linkResourceToAccessControl( nIdForm, Form.RESOURCE_TYPE, idAccessControl );
         }
 
-        AppLogService.info( LogUtilities.buildLog( ACTION_CREATE_APPOINTMENTFORM, Integer.toString( nIdForm ), getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_CREATE_APPOINTMENTFORM, Integer.toString( nIdForm ), getUser( ) ) );
         addInfo( INFO_APPOINTMENTFORM_CREATED, getLocale( ) );
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
     }
@@ -417,7 +419,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         }
 
         FormService.removeForm( nIdForm );
-        AppLogService.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENTFORM, strIdForm, getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENTFORM, strIdForm, getUser( ) ) );
         addInfo( INFO_APPOINTMENTFORM_REMOVED, getLocale( ) );
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
     }
@@ -541,7 +543,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         _appointmentFormDTO.setIsActive( appointmentFormDb.getIsActive( ) );
         FormService.updateGlobalParameters( _appointmentFormDTO );
         _appointmentFormDTO = null;
-        AppLogService.info( LogUtilities.buildLog( ACTION_MODIFY_APPOINTMENTFORM, strIdForm, getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_MODIFY_APPOINTMENTFORM, strIdForm, getUser( ) ) );
         addInfo( INFO_APPOINTMENTFORM_UPDATED, getLocale( ) );
         return redirect( request, VIEW_MODIFY_APPOINTMENTFORM, PARAMETER_ID_FORM, nIdForm );
     }
@@ -589,7 +591,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
             }
             form.setIsActive( !form.getIsActive( ) );
             FormService.updateForm( form );
-            AppLogService.info( LogUtilities.buildLog( ACTION_DO_CHANGE_FORM_ACTIVATION, strIdForm, getUser( ) ) );
+            LOGGER.info( LogUtilities.buildLog( ACTION_DO_CHANGE_FORM_ACTIVATION, strIdForm, getUser( ) ) );
         }
         if ( Boolean.TRUE.equals( Boolean.valueOf( request.getParameter( PARAMETER_FROM_DASHBOARD ) ) ) )
         {
@@ -627,7 +629,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         {
             String newNameForCopy = I18nService.getLocalizedString( PROPERTY_COPY_OF_FORM, request.getLocale( ) ) + formToCopy.getTitle( );
             int nIdCopyForm = FormService.copyForm( nIdForm, newNameForCopy );
-            AppLogService.info( LogUtilities.buildLog( ACTION_DO_COPY_FORM, String.valueOf( nIdCopyForm ), getUser( ) ) );
+            LOGGER.info( LogUtilities.buildLog( ACTION_DO_COPY_FORM, String.valueOf( nIdCopyForm ), getUser( ) ) );
         }
         return getManageAppointmentForms( request );
     }
@@ -692,7 +694,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
             formMessage.setIdFormMessage( nIdFormMessage );
             formMessage.setIdForm( nIdForm );
             FormMessageHome.update( formMessage );
-            AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_FORM_MESSAGES, strIdForm, getUser( ) ) );
+            LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_FORM_MESSAGES, strIdForm, getUser( ) ) );
             addInfo( INFO_APPOINTMENTFORM_MESSAGES_MODIFIED, getLocale( ) );
         }
         return redirectView( request, VIEW_MANAGE_APPOINTMENTFORMS );
@@ -785,7 +787,7 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
         }
         catch( IOException e )
         {
-            AppLogService.error( "Error importing file", e );
+            LOGGER.error( "Error importing file", e );
         }
         if ( CollectionUtils.isEmpty( listDateImported ) )
         {

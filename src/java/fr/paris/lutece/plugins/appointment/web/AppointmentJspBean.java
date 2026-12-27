@@ -125,7 +125,8 @@ import fr.paris.lutece.portal.service.plugin.PluginService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
 import fr.paris.lutece.portal.service.template.AppTemplateService;
 import fr.paris.lutece.portal.service.template.HtmlMarkup;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
@@ -157,6 +158,7 @@ import jakarta.inject.Named;
 @Controller( controllerJsp = "ManageAppointments.jsp", controllerPath = "jsp/admin/plugins/appointment/", right = AppointmentFormJspBean.RIGHT_MANAGEAPPOINTMENTFORM, securityTokenEnabled = true )
 public class AppointmentJspBean extends AbstractAppointmentJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /**
      * Serial version UID
      */
@@ -770,7 +772,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         Integer idForm = getAuthorizedAppointment( nIdAppointment, AppointmentResourceIdService.PERMISSION_DELETE_APPOINTMENT ).getIdForm( );
         AppointmentService.deleteAppointment( nIdAppointment );
         releaseChangeDateHolds( request, nIdAppointment );
-        AppLogService.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
         addInfo( INFO_APPOINTMENT_REMOVED, getLocale( ) );
 
         return redirect( request, VIEW_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, idForm );
@@ -822,7 +824,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             for ( String strIdAppointment : tabIdAppointmentToDelete )
             {
                 AppointmentService.deleteAppointment( Integer.valueOf( strIdAppointment ) );
-                AppLogService.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, strIdAppointment, getUser( ) ) );
+                LOGGER.info( LogUtilities.buildLog( ACTION_REMOVE_APPOINTMENT, strIdAppointment, getUser( ) ) );
             }
             addInfo( INFO_APPOINTMENT_MASSREMOVED, getLocale( ) );
         }
@@ -1580,12 +1582,12 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
 
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            AppLogService.error( "Error Save appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "Error Save appointment: {}", e.getMessage( ), e );
         }
         _nNbPlacesToTake = 0;
         // the holds of the slots booked are given back by the save
         _mapChangeDateHolds.remove( nIdAppointmentMoved );
-        AppLogService.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), getUser( ) ) );
         addInfo( INFO_APPOINTMENT_CREATED, getLocale( ) );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
         Map<String, String> additionalParameters = new HashMap<>( );
@@ -1868,7 +1870,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                     }
                     else
                     {
-                        AppLogService.error( "Error Workflow", e );
+                        LOGGER.error( "Error Workflow", e );
                     }
                 }
                 Map<String, String> mapParams = new HashMap<>( );
@@ -1928,7 +1930,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                 {
                     releaseChangeDateHolds( request, nIdAppointment );
                 }
-                AppLogService.info( LogUtilities.buildLog( ACTION_DO_CHANGE_APPOINTMENT_STATUS, strIdAppointment, getUser( ) ) );
+                LOGGER.info( LogUtilities.buildLog( ACTION_DO_CHANGE_APPOINTMENT_STATUS, strIdAppointment, getUser( ) ) );
             }
             return redirect( request, VIEW_MANAGE_APPOINTMENTS, PARAMETER_ID_FORM, slot.getIdForm( ) );
         }

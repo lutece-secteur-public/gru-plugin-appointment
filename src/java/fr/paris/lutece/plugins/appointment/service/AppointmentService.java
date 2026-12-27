@@ -67,7 +67,8 @@ import fr.paris.lutece.plugins.genericattributes.service.entrytype.IEntryTypeSer
 import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.business.user.AdminUserHome;
 import fr.paris.lutece.portal.service.util.AppException;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.service.util.CryptoService;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
@@ -82,6 +83,7 @@ import jakarta.enterprise.inject.spi.CDI;
  */
 public final class AppointmentService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     private static final String PROPERTY_REF_ENCRYPTION_ALGORITHM = "appointment.refEncryptionAlgorithm";
     private static final String CONSTANT_SHA256 = "SHA-256";
@@ -440,7 +442,7 @@ public final class AppointmentService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            AppLogService.error( "Error delete appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "Error delete appointment: {}", e.getMessage( ), e );
             throw new AppException( e.getMessage( ), e );
         }
     }
@@ -456,7 +458,7 @@ public final class AppointmentService
             }
             catch( Exception e )
             {
-                AppLogService.error( "Error Workflow", e );
+                LOGGER.error( "Error Workflow", e );
             }
         }
     }
@@ -604,7 +606,7 @@ public final class AppointmentService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            AppLogService.error( "Error update appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "Error update appointment: {}", e.getMessage( ), e );
             throw new AppException( e.getMessage( ), e );
         }
 

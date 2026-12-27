@@ -80,7 +80,8 @@ import jakarta.enterprise.inject.spi.CDI;
 import fr.paris.lutece.plugins.genericattributes.util.GenericAttributesUtils;
 import fr.paris.lutece.portal.service.plugin.Plugin;
 import fr.paris.lutece.portal.service.util.AppException;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.ReferenceList;
 import fr.paris.lutece.util.sql.TransactionManager;
 
@@ -92,6 +93,7 @@ import fr.paris.lutece.util.sql.TransactionManager;
  */
 public final class FormService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     /**
      * Private constructor - this class does not need to be instantiated
@@ -828,7 +830,7 @@ public final class FormService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            AppLogService.error( "Error delete form: {} {}", nIdForm, e.getMessage( ), e );
+            LOGGER.error( "Error delete form: {} {}", nIdForm, e.getMessage( ), e );
             throw new AppException( e.getMessage( ), e );
 
         }

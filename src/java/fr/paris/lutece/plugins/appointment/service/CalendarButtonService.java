@@ -53,7 +53,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import fr.paris.lutece.plugins.appointment.business.display.CalendarButtonConfig;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Service class for the "add to calendar" button: options stored as JSON, links to the online calendars and iCalendar
@@ -61,6 +62,7 @@ import fr.paris.lutece.portal.service.util.AppLogService;
  */
 public final class CalendarButtonService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     private static final ObjectMapper MAPPER = new ObjectMapper( );
     private static final DateTimeFormatter FORMAT_BASIC = DateTimeFormatter.ofPattern( "yyyyMMdd'T'HHmmss" );
     private static final DateTimeFormatter FORMAT_BASIC_UTC = DateTimeFormatter.ofPattern( "yyyyMMdd'T'HHmmss'Z'" );
@@ -101,7 +103,7 @@ public final class CalendarButtonService
         }
         catch( JsonProcessingException e )
         {
-            AppLogService.error( "Unreadable options of the add to calendar button, defaults used", e );
+            LOGGER.error( "Unreadable options of the add to calendar button, defaults used", e );
             return new CalendarButtonConfig( );
         }
     }
@@ -125,7 +127,7 @@ public final class CalendarButtonService
         }
         catch( JsonProcessingException e )
         {
-            AppLogService.error( "Options of the add to calendar button not written", e );
+            LOGGER.error( "Options of the add to calendar button not written", e );
             return null;
         }
     }

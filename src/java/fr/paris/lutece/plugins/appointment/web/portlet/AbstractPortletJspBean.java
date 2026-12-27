@@ -49,7 +49,8 @@ import fr.paris.lutece.portal.business.portlet.PortletTypeHome;
 import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.portlet.PortletResourceIdService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.web.constants.Messages;
 import fr.paris.lutece.portal.service.security.SecurityTokenService;
 import fr.paris.lutece.portal.web.portlet.PortletJspBean;
@@ -59,6 +60,7 @@ import fr.paris.lutece.portal.web.portlet.PortletJspBean;
  */
 public abstract class AbstractPortletJspBean extends PortletJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
 
     private static final long serialVersionUID = 8507575062494354655L;
     private static final String MESSAGE_PORTLET_TYPE_NOT_FOUND = "appointment.message.portletTypeNotFound";
@@ -176,7 +178,7 @@ public abstract class AbstractPortletJspBean extends PortletJspBean
 
     private String getAccessDeniedHtml( String strPortletTypeId, String strPermission )
     {
-        AppLogService.info( "Portlet screen refused: user {} may not {} a portlet of type {}", getUser( ), strPermission, strPortletTypeId );
+        LOGGER.info( "Portlet screen refused: user {} may not {} a portlet of type {}", getUser( ), strPermission, strPortletTypeId );
 
         return "<div class=\"alert alert-danger\" role=\"alert\">" + I18nService.getLocalizedString( Messages.USER_ACCESS_DENIED, getLocale( ) ) + "</div>";
     }

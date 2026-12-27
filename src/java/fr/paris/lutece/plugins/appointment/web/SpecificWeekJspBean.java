@@ -84,7 +84,8 @@ import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.message.AdminMessage;
 import fr.paris.lutece.portal.service.message.AdminMessageService;
 import fr.paris.lutece.portal.service.rbac.RBACService;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.util.AppPathService;
 import fr.paris.lutece.portal.service.util.AppPropertiesService;
 import fr.paris.lutece.portal.util.mvc.admin.annotations.Controller;
@@ -107,6 +108,7 @@ import jakarta.inject.Named;
 @Controller( controllerJsp = SpecificWeekJspBean.JSP_MANAGE_APPOINTMENT_SLOTS, controllerPath = "jsp/admin/plugins/appointment/", right = AppointmentFormJspBean.RIGHT_MANAGEAPPOINTMENTFORM, securityTokenEnabled = true )
 public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /**
      * JSP of this JSP Bean
      */
@@ -397,7 +399,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             ClosingDayService.removeClosingDay( closingDay );
         }
         SlotSafeService.updateSlot( _slot, bEndingTimeHasChanged, previousEndingTime, bShiftSlot );
-        AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, strIdSlot, getUser( ) ) );
+        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, strIdSlot, getUser( ) ) );
         addInfo( MESSAGE_INFO_SLOT_UPDATED, getLocale( ) );
         boolean appointmentsImpacted = !AppointmentUtilities.checkNoValidatedAppointmentsOnThisSlot( _slot );
         if ( appointmentsImpacted && bOpeningHasChanged )
@@ -483,7 +485,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             }
             while ( !strJson.equals( strPrevious ) );
         }
-        AppLogService.debug( "slot - Received strJson : {}", strJson );
+        LOGGER.debug( "slot - Received strJson : {}", strJson );
         ObjectMapper mapper = new ObjectMapper( );
         mapper.registerModule( new JavaTimeModule( ) );
         mapper.configure( DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false );
@@ -541,7 +543,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         catch( IOException e )
         {
 
-            AppLogService.error( "{} {}", MESSAGE_ERROR_PARSING_JSON, e.getMessage( ), e );
+            LOGGER.error( "{} {}", MESSAGE_ERROR_PARSING_JSON, e.getMessage( ), e );
             addError( MESSAGE_ERROR_PARSING_JSON, getLocale( ) );
 
         }
@@ -716,7 +718,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
                 {
                     appointmentsImpacted = true;
                 }
-                AppLogService.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, String.valueOf( slot.getIdSlot( ) ), getUser( ) ) );
+                LOGGER.info( LogUtilities.buildLog( ACTION_DO_MODIFY_SLOT, String.valueOf( slot.getIdSlot( ) ), getUser( ) ) );
 
                 if ( slot.getMaxCapacity( ) < slot.getNbPlacesTaken( ) )
                 {

@@ -44,7 +44,8 @@ import fr.paris.lutece.portal.service.rbac.Permission;
 import fr.paris.lutece.portal.service.rbac.ResourceIdService;
 import fr.paris.lutece.portal.service.rbac.ResourceType;
 import fr.paris.lutece.portal.service.rbac.ResourceTypeManager;
-import fr.paris.lutece.portal.service.util.AppLogService;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.ReferenceList;
 
 /**
@@ -56,6 +57,7 @@ import fr.paris.lutece.util.ReferenceList;
  */
 public final class AppointmentResourceIdService extends ResourceIdService
 {
+    private static final Logger LOGGER = LogManager.getLogger( );
     /** Permission to create appointments */
     public static final String PERMISSION_CREATE_FORM = "CREATE_FORM";
 
@@ -237,7 +239,7 @@ public final class AppointmentResourceIdService extends ResourceIdService
         }
         catch( NumberFormatException ne )
         {
-            AppLogService.error( ne );
+            LOGGER.error( ne );
         }
         Form form = FormService.findFormLightByPrimaryKey( nIdForm );
         return ( form == null ) ? StringUtils.EMPTY : form.getTitle( );
