@@ -39,6 +39,12 @@ import org.apache.commons.lang3.StringUtils;
 
 import fr.paris.lutece.portal.business.user.AdminUser;
 
+/**
+ * Text of the actions written in the logs.
+ *
+ * @deprecated the actions of the administrators are in the access log, see logAdminAction of AdminFeaturesPageJspBean
+ */
+@Deprecated( since = "4.1.0", forRemoval = false )
 public final class LogUtilities
 {
     private static final String ACTION = "Action :";
