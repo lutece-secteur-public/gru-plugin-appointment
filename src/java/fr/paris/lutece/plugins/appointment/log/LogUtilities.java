@@ -59,7 +59,7 @@ public final class LogUtilities
         stjLog.add( ACTION ).add( action ).add( DASH ).add( RESOURCE_ID ).add( idResource );
         if ( user != null )
         {
-            stjLog.add( DASH ).add( BY ).add( user.getFirstName( ) ).add( user.getLastName( ) ).add( DASH );
+            stjLog.add( DASH ).add( BY ).add( String.valueOf( user.getUserId( ) ) ).add( DASH );
         }
         return stjLog.toString( );
     }

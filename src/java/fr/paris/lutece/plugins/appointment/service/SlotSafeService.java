@@ -169,7 +169,7 @@ public final class SlotSafeService
                 TransactionManager.rollBack( plugin );
                 if ( nAttempt == 1 && !bNested && isTransactionRollback( e ) )
                 {
-                    LOGGER.info( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
+                    LOGGER.debug( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
                     nAttempt++;
                 }
                 else
@@ -574,7 +574,7 @@ public final class SlotSafeService
         }
         catch( SlotFullException e )
         {
-            LOGGER.info( "Appointment of the form {} not saved: {}", appointmentDTO.getIdForm( ), e.getMessage( ) );
+            LOGGER.debug( "Appointment of the form {} not saved: {}", appointmentDTO.getIdForm( ), e.getMessage( ) );
             throw e;
         }
         appointmentDTO.setIdAppointment( appointment.getIdAppointment( ) );
@@ -870,7 +870,7 @@ public final class SlotSafeService
                     }
 
                     // Another action is in progress on the appointment: the postponement is saved, the action is not processed twice
-                    LOGGER.info( "Postponement action skipped for the appointment {}: {}", appointment.getIdAppointment( ), e.getCause( ).getMessage( ) );
+                    LOGGER.debug( "Postponement action skipped for the appointment {}: {}", appointment.getIdAppointment( ), e.getCause( ).getMessage( ) );
                 }
 
             }

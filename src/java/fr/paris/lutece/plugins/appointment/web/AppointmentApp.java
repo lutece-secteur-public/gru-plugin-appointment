@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -80,7 +81,6 @@ import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.exception.AppointmentSavedException;
 import fr.paris.lutece.plugins.appointment.exception.SlotFullException;
-import fr.paris.lutece.plugins.appointment.log.LogUtilities;
 import fr.paris.lutece.plugins.appointment.service.AppointmentResponseService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentService;
 import fr.paris.lutece.plugins.appointment.service.AppointmentUtilities;
@@ -152,6 +152,7 @@ import fr.paris.lutece.util.url.UrlItem;
 public class AppointmentApp extends MVCApplication
 {
     private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog REFUSED_ACTIONS = new RepeatedErrorLog( LogManager.getLogger( "lutece.security" ) );
 
     /**
      * Default page of XPages of this app
@@ -1179,7 +1180,7 @@ public class AppointmentApp extends MVCApplication
             nIdAppointment = _validatedAppointment.getIdAppointment( );
             LOGGER.error( "Error Save appointment: {}", e.getMessage( ), e );
         }
-        LOGGER.info( LogUtilities.buildLog( ACTION_DO_MAKE_APPOINTMENT, Integer.toString( nIdAppointment ), null ) );
+        LOGGER.debug( "Appointment {} made", nIdAppointment );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
         _nNbPlacesToTake = 0;
         int nIdForm = _validatedAppointment.getIdForm( );
@@ -1602,7 +1603,7 @@ public class AppointmentApp extends MVCApplication
                 {
                     appointment.setIsCancelled( Boolean.TRUE );
                     AppointmentService.updateAppointment( appointment );
-                    LOGGER.info( LogUtilities.buildLog( ACTION_DO_CANCEL_APPOINTMENT, Integer.toString( appointment.getIdAppointment( ) ), null ) );
+                    LOGGER.debug( "Appointment {} cancelled", appointment.getIdAppointment( ) );
                 }
                 Map<String, String> mapParameters = new HashMap<>( );
                 if ( StringUtils.isNotEmpty( request.getParameter( PARAMETER_FROM_MY_APPOINTMENTS ) ) )
@@ -2208,7 +2209,9 @@ public class AppointmentApp extends MVCApplication
     {
         if ( !isFrontWorkflowActionAllowed( appointment, nIdForm, nIdAction, request ) )
         {
-            LOGGER.info( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
+            LOGGER.debug( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
+            REFUSED_ACTIONS.warnWithoutException( String.valueOf( nIdForm ), "Form " + nIdForm + ": a front office workflow action on an appointment is refused",
+                    new IllegalStateException( ) );
             SiteMessageService.setMessage( request, MESSAGE_PAGE_ACCESS_DENIED, SiteMessage.TYPE_STOP );
         }
     }

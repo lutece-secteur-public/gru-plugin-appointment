@@ -239,7 +239,7 @@ public final class AppointmentResourceIdService extends ResourceIdService
         }
         catch( NumberFormatException ne )
         {
-            LOGGER.error( ne );
+            LOGGER.debug( "The id of the form is not a number" );
         }
         Form form = FormService.findFormLightByPrimaryKey( nIdForm );
         return ( form == null ) ? StringUtils.EMPTY : form.getTitle( );

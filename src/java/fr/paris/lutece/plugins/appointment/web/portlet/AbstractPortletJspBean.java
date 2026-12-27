@@ -178,7 +178,7 @@ public abstract class AbstractPortletJspBean extends PortletJspBean
 
     private String getAccessDeniedHtml( String strPortletTypeId, String strPermission )
     {
-        LOGGER.info( "Portlet screen refused: user {} may not {} a portlet of type {}", getUser( ), strPermission, strPortletTypeId );
+        LOGGER.info( "Portlet screen refused: user {} may not {} a portlet of type {}", getUser( ).getUserId( ), strPermission, strPortletTypeId );
 
         return "<div class=\"alert alert-danger\" role=\"alert\">" + I18nService.getLocalizedString( Messages.USER_ACCESS_DENIED, getLocale( ) ) + "</div>";
     }
