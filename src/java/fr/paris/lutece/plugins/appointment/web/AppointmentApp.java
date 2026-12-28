@@ -1178,7 +1178,7 @@ public class AppointmentApp extends MVCApplication
         catch( AppointmentSavedException e )
         {
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            LOGGER.error( "Error Save appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "The appointment {} is saved, but an action that follows its saving failed", nIdAppointment, e );
         }
         LOGGER.debug( "Appointment {} made", nIdAppointment );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
@@ -1593,7 +1593,7 @@ public class AppointmentApp extends MVCApplication
                         }
                         else
                         {
-                            LOGGER.error( "Error Workflow", e );
+                            LOGGER.error( "The workflow of the cancellation of the appointment {} failed", appointment.getIdAppointment( ), e );
                             addError( MESSAGE_CANCEL_NOT_POSSIBLE, getLocale( request ) );
                         }
                         return redirect( request, VIEW_GET_VIEW_CANCEL_APPOINTMENT, mapCancelParameters );
@@ -1969,7 +1969,7 @@ public class AppointmentApp extends MVCApplication
                         else
                         {
 
-                            LOGGER.error( "Error Workflow can not process Action" );
+                            LOGGER.debug( "The workflow action {} cannot be done on the appointment {}", nIdAction, nIdAppointment );
                             addError( "Error Workflow can not process Action" );
                             return getMyAppointments( request );
                         }
@@ -1988,7 +1988,7 @@ public class AppointmentApp extends MVCApplication
 
                                     if ( apptSlt.getNbPlaces( ) > slt.getNbRemainingPlaces( ) )
                                     {
-                                        LOGGER.error( "Error Workflow: {}", ERROR_MESSAGE_SLOT_FULL );
+                                        LOGGER.debug( "The workflow action {} is refused on the appointment {}: the slot is full", nIdAction, nIdAppointment );
                                         addError( ERROR_MESSAGE_SLOT_FULL, getLocale( request ) );
                                         return getMyAppointments( request );
 
@@ -2012,7 +2012,7 @@ public class AppointmentApp extends MVCApplication
                     }
                     else
                     {
-                        LOGGER.error( "Error Workflow", e );
+                        LOGGER.error( "The workflow action {} failed on the appointment {}", nIdAction, nIdAppointment, e );
                     }
                 }
 

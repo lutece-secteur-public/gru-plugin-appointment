@@ -603,7 +603,7 @@ public final class WeekDefinitionService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            LOGGER.error( "Error assign week: {}", e.getMessage( ), e );
+            LOGGER.error( "A typical week could not be assigned", e );
             throw new AppException( e.getMessage( ), e );
 
         }

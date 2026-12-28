@@ -442,7 +442,7 @@ public final class AppointmentService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            LOGGER.error( "Error delete appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "The appointment {} could not be deleted", nIdAppointment, e );
             throw new AppException( e.getMessage( ), e );
         }
     }
@@ -458,7 +458,7 @@ public final class AppointmentService
             }
             catch( Exception e )
             {
-                LOGGER.error( "Error Workflow", e );
+                LOGGER.error( "The workflow resource of the appointment {} could not be deleted", nIdAppointment, e );
             }
         }
     }
@@ -606,7 +606,7 @@ public final class AppointmentService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            LOGGER.error( "Error update appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "The appointment {} could not be updated", appointment.getIdAppointment( ), e );
             throw new AppException( e.getMessage( ), e );
         }
 

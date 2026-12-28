@@ -192,7 +192,7 @@ public final class AppointmentExportService
         }
         catch( IOException e )
         {
-            LOGGER.error( e );
+            LOGGER.error( "The Excel file of the appointments was not written", e );
         }
     }
 

@@ -396,7 +396,7 @@ public class CalendarTemplateJspBean extends AbstractAppointmentJspBean
             }
             catch( IOException e )
             {
-                LOGGER.error( e.getMessage( ), e );
+                LOGGER.error( "A calendar template cannot be read", e );
 
                 return redirectView( request, VIEW_MANAGE_CALENDAR_TEMPLATES );
             }

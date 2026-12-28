@@ -485,7 +485,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
             }
             while ( !strJson.equals( strPrevious ) );
         }
-        LOGGER.debug( "slot - Received strJson : {}", strJson );
+        LOGGER.debug( "Time slots received: {} characters", StringUtils.length( strJson ) );
         ObjectMapper mapper = new ObjectMapper( );
         mapper.registerModule( new JavaTimeModule( ) );
         mapper.configure( DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false );
@@ -543,7 +543,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         catch( IOException e )
         {
 
-            LOGGER.error( "{} {}", MESSAGE_ERROR_PARSING_JSON, e.getMessage( ), e );
+            LOGGER.warn( "The time slots received cannot be read: {}", e.getClass( ).getSimpleName( ) );
             addError( MESSAGE_ERROR_PARSING_JSON, getLocale( ) );
 
         }

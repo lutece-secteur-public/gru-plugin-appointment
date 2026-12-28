@@ -1582,7 +1582,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
 
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            LOGGER.error( "Error Save appointment: {}", e.getMessage( ), e );
+            LOGGER.error( "The appointment {} is saved, but an action that follows its saving failed", nIdAppointment, e );
         }
         _nNbPlacesToTake = 0;
         // the holds of the slots booked are given back by the save
@@ -1871,7 +1871,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                     }
                     else
                     {
-                        LOGGER.error( "Error Workflow", e );
+                        LOGGER.error( "A workflow action failed on an appointment", e );
                     }
                 }
                 Map<String, String> mapParams = new HashMap<>( );

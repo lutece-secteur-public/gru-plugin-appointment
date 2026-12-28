@@ -830,7 +830,7 @@ public final class FormService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            LOGGER.error( "Error delete form: {} {}", nIdForm, e.getMessage( ), e );
+            LOGGER.error( "The appointment form {} could not be deleted", nIdForm, e );
             throw new AppException( e.getMessage( ), e );
 
         }
