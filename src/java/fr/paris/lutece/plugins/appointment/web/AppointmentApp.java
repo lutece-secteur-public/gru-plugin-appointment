@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
 import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.time.DayOfWeek;
@@ -153,7 +154,6 @@ import fr.paris.lutece.util.url.UrlItem;
 public class AppointmentApp extends MVCApplication
 {
     private static final Logger LOGGER = LogManager.getLogger( );
-    private static final RepeatedErrorLog REFUSED_ACTIONS = new RepeatedErrorLog( LogManager.getLogger( "lutece.security" ) );
 
     /**
      * Default page of XPages of this app
@@ -2210,9 +2210,8 @@ public class AppointmentApp extends MVCApplication
     {
         if ( !isFrontWorkflowActionAllowed( appointment, nIdForm, nIdAction, request ) )
         {
-            LOGGER.debug( "Front office workflow action {} refused on the appointment {}", nIdAction, appointment.getIdAppointment( ) );
-            REFUSED_ACTIONS.warnWithoutException( String.valueOf( nIdForm ), "Form " + nIdForm + ": a front office workflow action on an appointment is refused",
-                    new IllegalStateException( ) );
+            SecurityRefusalLog.log( "response.action.denied", SecurityRefusalLog.REASON_NOT_ALLOWED, SecurityRefusalLog.frontOfficeAccount( request ), request,
+                    "appointment:" + appointment.getIdAppointment( ) + ",action:" + nIdAction + ",form:" + nIdForm );
             SiteMessageService.setMessage( request, MESSAGE_PAGE_ACCESS_DENIED, SiteMessage.TYPE_STOP );
         }
     }

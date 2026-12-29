@@ -601,7 +601,7 @@ public final class WeekDefinitionService
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
             // written once, by the constructor of the exception
-            throw new AppException( "The typical weeks of the form " + nIdForm + " could not be assigned, nothing is changed", e );
+            throw e instanceof AppException appException ? appException : new AppException( "The typical weeks of the form " + nIdForm + " could not be assigned, nothing is changed", e );
 
         }
     }
