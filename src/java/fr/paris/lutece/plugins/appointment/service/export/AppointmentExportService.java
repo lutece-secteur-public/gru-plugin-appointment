@@ -77,14 +77,11 @@ import jakarta.enterprise.inject.spi.CDI;
 
 import fr.paris.lutece.plugins.workflowcore.service.state.StateService;
 import fr.paris.lutece.portal.service.i18n.I18nService;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.portal.service.workflow.WorkflowService;
 import fr.paris.lutece.util.ReferenceList;
 
 public final class AppointmentExportService
 {
-    private static final Logger LOGGER = LogManager.getLogger( );
 
     private static final String KEY_RESOURCE_TYPE = "appointment.name";
     private static final String KEY_COLUMN_FORM_CATEGORY = "appointment.manageAppointments.columnFormCategory";
@@ -125,9 +122,11 @@ public final class AppointmentExportService
      *            the local
      * @param listAppointmentsDTO
      *            the list of the appointments to input in the excel file
+     * @throws IOException
+     *             if the file cannot be written, it is then removed
      */
     public static void buildExcelFileWithAppointments( List<String> defaultColumnList, List<Integer> entryList, Path excelFile, Locale locale,
-            List<AppointmentDTO> listAppointmentsDTO )
+            List<AppointmentDTO> listAppointmentsDTO ) throws IOException
     {
         List<List<Object>> linesValues = new ArrayList<>( );
         EntryFilter entryFilter = new EntryFilter( );
@@ -154,7 +153,7 @@ public final class AppointmentExportService
         writeWorkbook( linesValues, excelFile, locale );
     }
 
-    private static final void writeWorkbook( List<List<Object>> linesValues, Path excelFile, Locale locale )
+    private static final void writeWorkbook( List<List<Object>> linesValues, Path excelFile, Locale locale ) throws IOException
     {
         int nRownum = 0;
         try ( XSSFWorkbook workbook = new XSSFWorkbook( ) ; OutputStream os = Files.newOutputStream( excelFile ) )
@@ -192,7 +191,9 @@ public final class AppointmentExportService
         }
         catch( IOException e )
         {
-            LOGGER.error( "The Excel file of the appointments was not written", e );
+            // a truncated file must not be given to the agent: the generation is shown as failed, the caller writes the error
+            Files.deleteIfExists( excelFile );
+            throw new IOException( "The Excel file of " + ( linesValues.size( ) - 1 ) + " appointment(s) cannot be written", e );
         }
     }
 
