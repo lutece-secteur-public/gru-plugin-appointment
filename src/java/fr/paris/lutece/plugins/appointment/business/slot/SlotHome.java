@@ -266,10 +266,11 @@ public final class SlotHome
      *            the id of the slot
      * @param nbPlaces
      *            the number of places
+     * @return false if the slot does not exist
      */
-    public static void releasePlaces( int nIdSlot, int nbPlaces )
+    public static boolean releasePlaces( int nIdSlot, int nbPlaces )
     {
-        _dao.releasePlaces( nIdSlot, nbPlaces, _plugin );
+        return _dao.releasePlaces( nIdSlot, nbPlaces, _plugin ) == 1;
     }
 
     /**

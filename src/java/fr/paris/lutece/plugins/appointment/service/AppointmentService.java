@@ -420,7 +420,10 @@ public final class AppointmentService
                 for ( AppointmentSlot appSlot : appointmentToDelete.getListAppointmentSlot( ) )
                 {
                     // Need to update the nb remaining places of the related slot
-                    SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) );
+                    if ( !SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) ) )
+                    {
+                        SlotSafeService.warnPlacesNotUpdated( appSlot.getIdSlot( ), appSlot.getIdAppointment( ) );
+                    }
                 }
 
             }
@@ -579,7 +582,10 @@ public final class AppointmentService
                 for ( AppointmentSlot appSlot : oldAppointment.getListAppointmentSlot( ) )
                 {
                     // Need to update the nb remaining places of the related slot
-                    SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) );
+                    if ( !SlotSafeService.releasePlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ) ) )
+                    {
+                        SlotSafeService.warnPlacesNotUpdated( appSlot.getIdSlot( ), appSlot.getIdAppointment( ) );
+                    }
                 }
                 statusUpdated = true;
             }
@@ -589,7 +595,10 @@ public final class AppointmentService
                     for ( AppointmentSlot appSlot : oldAppointment.getListAppointmentSlot( ) )
                     {
                         // Need to update the nb remaining places of the related slot
-                        SlotSafeService.bookPlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ), true );
+                        if ( !SlotSafeService.bookPlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ), true ) )
+                        {
+                            SlotSafeService.warnPlacesNotUpdated( appSlot.getIdSlot( ), appSlot.getIdAppointment( ) );
+                        }
                     }
                     statusUpdated = true;
                 }

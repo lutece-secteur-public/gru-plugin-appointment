@@ -401,13 +401,24 @@ public final class SlotSafeService
      *            the id of the slot
      * @param nbPlaces
      *            the number of places
+     * @return false if the slot does not exist
      */
-    public static void releasePlaces( int nIdSlot, int nbPlaces )
+    public static boolean releasePlaces( int nIdSlot, int nbPlaces )
     {
-        runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> {
-            SlotHome.releasePlaces( nIdSlot, nbPlaces );
-            return null;
-        } );
+        return runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> SlotHome.releasePlaces( nIdSlot, nbPlaces ) );
+    }
+
+    /**
+     * Tells that the places of an appointment are not counted on its slot. One line for each case: nothing else repairs the number of places
+     *
+     * @param nIdSlot
+     *            the id of the slot
+     * @param nIdAppointment
+     *            the id of the appointment
+     */
+    static void warnPlacesNotUpdated( int nIdSlot, int nIdAppointment )
+    {
+        LOGGER.warn( "The places of the slot {} are not updated for the appointment {}: the slot does not exist", nIdSlot, nIdAppointment );
     }
 
     /**
@@ -733,6 +744,10 @@ public final class SlotSafeService
                 {
                     oldAppointment.addSlot( slt );
                     SlotHome.releasePlaces( appointmentSlot.getIdSlot( ), appointmentSlot.getNbPlaces( ) );
+                }
+                else
+                {
+                    warnPlacesNotUpdated( appointmentSlot.getIdSlot( ), oldAppointment.getIdAppointment( ) );
                 }
             }
             // The former appointment is given to the tasks of the workflow of the postponement
