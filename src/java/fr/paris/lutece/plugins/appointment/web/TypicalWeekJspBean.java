@@ -136,6 +136,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
     private static final String MESSAGE_CONFIRM_REMOVE_WEEK_DEFINITION = "appointment.message.confirmRemoveWeekDefinition";
     private static final String MESSAGE_ERROR_RULE_ASSIGNED = "appointment.message.error.rule.assigned";
     private static final String MESSAGE_ERROR_MODIFICATION_WEEK_ASSIGNED_IN_PAST = "appointment.message.error.week.assigned.past";
+    private static final String MESSAGE_ERROR_WEEK_NOT_COPIED = "appointment.message.error.week.notCopied";
     private static final String MESSAGE_ERROR_PARSING_JSON = "appointment.message.error.parsing.json";
 
     // Parameters
@@ -578,7 +579,10 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
 
         checkFormPermission( request, strIdForm, AppointmentResourceIdService.PERMISSION_MODIFY_ADVANCED_SETTING_FORM );
         checkRuleOfForm( nIdReservationRule, nIdForm );
-        ReservationRuleService.copyReservationRule( nIdReservationRule );
+        if ( ReservationRuleService.copyReservationRule( nIdReservationRule ) == 0 )
+        {
+            addError( MESSAGE_ERROR_WEEK_NOT_COPIED, getLocale( ) );
+        }
         return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
 
     }
