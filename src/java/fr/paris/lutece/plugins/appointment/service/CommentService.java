@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.service;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
@@ -70,6 +71,7 @@ import fr.paris.lutece.portal.service.util.AppPropertiesService;
 public class CommentService
 {
     private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog CONTENT_ERRORS = new RepeatedErrorLog( LOGGER );
     // TEMPLATES
     private static final String TEMPLATE_TASK_NOTIFY_MAIL = "admin/plugins/appointment/notification/task_notify_comment_mail.html";
 
@@ -348,7 +350,8 @@ public class CommentService
         }
         catch( RichTextParsingException e )
         {
-            LOGGER.error( "The message of the comment notification could not be converted", e );
+            CONTENT_ERRORS.errorWithoutMessages( "form." + comment.getIdForm( ),
+                    "The message of the comment notification of the form " + comment.getIdForm( ) + " could not be converted, it is sent as it is", e );
             strMessage = StringUtils.defaultString( config.getMessage( ) );
         }
         model.put( MARK_MESSAGE, HtmlMarkup.of( strMessage ) );

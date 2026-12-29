@@ -377,7 +377,7 @@ public final class AppointmentUtilities
             LocalDateTime startingDateTime = getStartingDateTime( appointmentDTO );
             if ( startingDateTime == null )
             {
-                LOGGER.error( "Error checkNbMaxAppointmentsOnAGivenPeriod, startingDateTime is null" );
+                LOGGER.warn( "The number of appointments of a user cannot be checked on the form {}, the appointment has no slot: it is refused", form.getIdForm( ) );
                 return false;
             }
             LocalDate dateOfTheAppointment = startingDateTime.toLocalDate( );
@@ -1571,7 +1571,7 @@ public final class AppointmentUtilities
             }
     		catch ( NullPointerException e)
     		{
-                LOGGER.error( "Error when retrieving appointment's phone number value", e );
+                LOGGER.error( "The phone number of the appointment {} cannot be read", appointment.getIdAppointment( ), e );
     		}
     	}
     }

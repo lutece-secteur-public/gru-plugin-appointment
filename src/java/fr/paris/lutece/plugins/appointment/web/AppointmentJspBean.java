@@ -1887,7 +1887,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                     }
                     else
                     {
-                        LOGGER.error( "A workflow action failed on an appointment", e );
+                        LOGGER.error( "The workflow action {} failed on the appointment {}", nIdAction, nIdAppointment, e );
                     }
                 }
                 Map<String, String> mapParams = new HashMap<>( );

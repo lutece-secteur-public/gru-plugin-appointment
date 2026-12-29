@@ -123,6 +123,7 @@ import jakarta.enterprise.inject.spi.CDI;
 public final class SlotSafeService
 {
     private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog REPLAYS = new RepeatedErrorLog( LOGGER );
     private static final String SQL_STATE_CLASS_TRANSACTION_ROLLBACK = "40";
     private static final int DEFAULT_HOLD_MINUTES = 1;
     private static final long MILLIS_PER_MINUTE = 60_000L;
@@ -171,7 +172,9 @@ public final class SlotSafeService
                 TransactionManager.rollBack( plugin );
                 if ( nAttempt == 1 && !bNested && isTransactionRollback( e ) )
                 {
-                    LOGGER.debug( "Transaction on the slots {} refused by the database, tried once more: {}", listIdSlot, e.getMessage( ) );
+                    REPLAYS.warnWithoutException( "replay", "A transaction on slots is refused by the database (several requests on the same slots), it is tried once more: "
+                            + RepeatedErrorLog.describe( e ) );
+                    LOGGER.debug( "Transaction tried once more on the slots {}", listIdSlot );
                     nAttempt++;
                 }
                 else
@@ -281,13 +284,18 @@ public final class SlotSafeService
         listSlot = listSlot.stream( )
                 .filter( slt -> slt.getEndingDateTime( ).isBefore( endingDateTime ) && slt.getEndingDateTime( ).isAfter( startindDateTime ) )
                 .collect( Collectors.toList( ) );
+        int nSkipped = 0;
         for ( Slot slot : listSlot )
         {
-            if ( !lace || index % 2 == 0 )
+            if ( ( !lace || index % 2 == 0 ) && !incrementMaxCapacity( nIncrementingValue, slot ) )
             {
-                incrementMaxCapacity( nIncrementingValue, slot );
+                nSkipped++;
             }
             index++;
+        }
+        if ( nSkipped > 0 )
+        {
+            LOGGER.warn( "The capacity of {} slot(s) of the form {} is not changed: they could not be created", nSkipped, nIdForm );
         }
     }
 
@@ -298,13 +306,14 @@ public final class SlotSafeService
      *            the incrementing value
      * @param slot
      *            the slot
+     * @return false if the slot does not exist and could not be created: nothing is changed
      */
-    private static void incrementMaxCapacity( int nIncrementingValue, Slot slot )
+    private static boolean incrementMaxCapacity( int nIncrementingValue, Slot slot )
     {
         Slot editSlot = ( slot.getIdSlot( ) == 0 ) ? createSlot( slot ) : slot;
         if ( editSlot == null )
         {
-            return;
+            return false;
         }
         int nIdSlot = editSlot.getIdSlot( );
         runUnderSlotLocks( Collections.singletonList( nIdSlot ), lNow -> {
@@ -313,6 +322,7 @@ public final class SlotSafeService
             return null;
         } );
         fireSlotUpdated( nIdSlot );
+        return true;
     }
 
     /**
@@ -570,7 +580,7 @@ public final class SlotSafeService
         Appointment oldAppointment = isReport ? AppointmentService.findAppointmentById( appointmentDTO.getIdAppointment( ) ) : null;
         if ( oldAppointment != null && oldAppointment.getIsCancelled( ) )
         {
-            throw new SlotFullException( "ERROR APPOINTMENT CANCELLED " );
+            throw new SlotFullException( "The appointment " + appointmentDTO.getIdAppointment( ) + " is cancelled, it is not postponed" );
         }
         Set<Integer> setIdSlot = new LinkedHashSet<>( );
         appointmentDTO.getSlot( ).forEach( slot -> setIdSlot.add( slot.getIdSlot( ) ) );
@@ -735,7 +745,7 @@ public final class SlotSafeService
             Appointment oldAppointment = AppointmentService.findAppointmentById( appointmentDTO.getIdAppointment( ) );
             if ( oldAppointment.getIsCancelled( ) )
             {
-                throw new SlotFullException( "ERROR APPOINTMENT CANCELLED " );
+                throw new SlotFullException( "The appointment " + appointmentDTO.getIdAppointment( ) + " is cancelled, it is not postponed" );
             }
             for ( AppointmentSlot appointmentSlot : oldAppointment.getListAppointmentSlot( ) )
             {

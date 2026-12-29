@@ -54,8 +54,6 @@ import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
 import fr.paris.lutece.portal.service.util.AppException;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
 import fr.paris.lutece.util.ReferenceList;
 import fr.paris.lutece.util.sql.TransactionManager;
 
@@ -67,7 +65,6 @@ import fr.paris.lutece.util.sql.TransactionManager;
  */
 public final class WeekDefinitionService
 {
-    private static final Logger LOGGER = LogManager.getLogger( );
 
     /**
      * Private constructor - this class does not need to be instantiated
@@ -603,8 +600,8 @@ public final class WeekDefinitionService
         catch( Exception e )
         {
             TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-            LOGGER.error( "A typical week could not be assigned", e );
-            throw new AppException( e.getMessage( ), e );
+            // written once, by the constructor of the exception
+            throw new AppException( "The typical weeks of the form " + nIdForm + " could not be assigned, nothing is changed", e );
 
         }
     }

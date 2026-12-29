@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import org.apache.commons.lang3.math.NumberUtils;
 import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import java.io.IOException;
 import java.sql.Date;
@@ -543,7 +544,7 @@ public class SpecificWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         catch( IOException e )
         {
 
-            LOGGER.warn( "The time slots received cannot be read: {}", e.getClass( ).getSimpleName( ) );
+            LOGGER.warn( "The time slots received for the form {} cannot be read: {}", NumberUtils.toInt( strIdForm ), e.getClass( ).getSimpleName( ) );
             addError( MESSAGE_ERROR_PARSING_JSON, getLocale( ) );
 
         }

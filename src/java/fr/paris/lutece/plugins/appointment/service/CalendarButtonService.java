@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.service;
 
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -63,6 +64,7 @@ import org.apache.logging.log4j.Logger;
 public final class CalendarButtonService
 {
     private static final Logger LOGGER = LogManager.getLogger( );
+    private static final RepeatedErrorLog OPTIONS_ERRORS = new RepeatedErrorLog( LOGGER );
     private static final ObjectMapper MAPPER = new ObjectMapper( );
     private static final DateTimeFormatter FORMAT_BASIC = DateTimeFormatter.ofPattern( "yyyyMMdd'T'HHmmss" );
     private static final DateTimeFormatter FORMAT_BASIC_UTC = DateTimeFormatter.ofPattern( "yyyyMMdd'T'HHmmss'Z'" );
@@ -91,6 +93,20 @@ public final class CalendarButtonService
      */
     public static CalendarButtonConfig fromJson( String strJson )
     {
+        return fromJson( strJson, 0 );
+    }
+
+    /**
+     * Read the options of a form stored as JSON
+     * 
+     * @param strJson
+     *            the JSON, may be null
+     * @param nIdForm
+     *            the id of the form, for the log
+     * @return the options, the defaults when the JSON is empty or unreadable
+     */
+    public static CalendarButtonConfig fromJson( String strJson, int nIdForm )
+    {
         if ( StringUtils.isBlank( strJson ) )
         {
             return new CalendarButtonConfig( );
@@ -103,7 +119,7 @@ public final class CalendarButtonService
         }
         catch( JsonProcessingException e )
         {
-            LOGGER.error( "Unreadable options of the add to calendar button, defaults used", e );
+            OPTIONS_ERRORS.warnWithoutException( "form." + nIdForm, "The options of the add to calendar button of the form " + nIdForm + " cannot be read, the defaults are used", e );
             return new CalendarButtonConfig( );
         }
     }

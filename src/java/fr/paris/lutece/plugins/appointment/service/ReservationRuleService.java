@@ -164,7 +164,7 @@ public final class ReservationRuleService
             catch( RuntimeException e )
             {
                 TransactionManager.rollBack( AppointmentPlugin.getPlugin( ) );
-                LOGGER.error( "A typical week could not be copied", e );
+                LOGGER.error( "The typical week {} could not be copied", nIdReservationRule, e );
                 return 0;
             }
         }

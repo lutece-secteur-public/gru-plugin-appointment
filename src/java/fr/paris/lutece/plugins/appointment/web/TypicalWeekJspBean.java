@@ -786,7 +786,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         catch( IOException e )
         {
 
-            LOGGER.warn( "The time slots received cannot be read: {}", e.getClass( ).getSimpleName( ) );
+            LOGGER.warn( "The time slots received for the form {} cannot be read: {}", nIdForm, e.getClass( ).getSimpleName( ) );
             addError( MESSAGE_ERROR_PARSING_JSON, getLocale( ) );
             return redirect( request, VIEW_MANAGE_TYPICAL_WEEK, PARAMETER_ID_FORM, nIdForm, PARAMETER_ID_RULE, nIdReservationRule );
 
