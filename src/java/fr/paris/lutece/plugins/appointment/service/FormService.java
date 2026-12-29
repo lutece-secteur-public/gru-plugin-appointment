@@ -67,10 +67,10 @@ import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRuleHome;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.business.slot.SlotHome;
+import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvents;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentFormRemovalEvent;
 import fr.paris.lutece.plugins.appointment.service.event.FormEvent;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentFormDTO;
-import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import fr.paris.lutece.plugins.genericattributes.business.Entry;
@@ -134,7 +134,7 @@ public final class FormService
             TransactionManager.rollBack( plugin, e );
             throw e;
         }
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ), new FormEvent( nIdForm ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ), new FormEvent( nIdForm ) );
         return nIdNewForm;
     }
 
@@ -304,7 +304,7 @@ public final class FormService
             TransactionManager.rollBack( plugin, e );
             throw e;
         }
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ), new FormEvent( nIdForm ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.CREATE ) ), new FormEvent( nIdForm ) );
         return nIdForm;
     }
 
@@ -738,7 +738,7 @@ public final class FormService
     public static Form updateForm( Form form )
     {
         Form formUpdated = FormHome.update( form );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new FormEvent( formUpdated.getIdForm( ) ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new FormEvent( formUpdated.getIdForm( ) ) );
         return formUpdated;
     }
 
@@ -824,8 +824,8 @@ public final class FormService
 
             TransactionManager.commitTransaction( AppointmentPlugin.getPlugin( ) );
 
-            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new FormEvent( nIdForm ) );
-            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentFormRemovalEvent.class ), new AppointmentFormRemovalEvent( nIdForm ) );
+            AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( FormEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new FormEvent( nIdForm ) );
+            AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentFormRemovalEvent.class ), new AppointmentFormRemovalEvent( nIdForm ) );
 
         }
         catch( Exception e )

@@ -48,8 +48,8 @@ import fr.paris.lutece.plugins.appointment.business.planning.WeekDefinition;
 import fr.paris.lutece.plugins.appointment.business.planning.WeekDefinitionHome;
 import fr.paris.lutece.plugins.appointment.business.planning.WorkingDay;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
+import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvents;
 import fr.paris.lutece.plugins.appointment.service.event.WeekDefinitionEvent;
-import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
@@ -112,7 +112,7 @@ public final class WeekDefinitionService
     public static void removeWeekDefinition( int nIdForm, WeekDefinition weekDefinition )
     {
         WeekDefinitionHome.delete( weekDefinition.getIdWeekDefinition( ) );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new WeekDefinitionEvent( nIdForm, weekDefinition ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new WeekDefinitionEvent( nIdForm, weekDefinition ) );
     }
 
     /**
@@ -125,7 +125,7 @@ public final class WeekDefinitionService
     public static WeekDefinition saveWeekDefinition( WeekDefinition weekDefinition )
     {
         WeekDefinitionHome.create( weekDefinition );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( weekDefinition ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( weekDefinition ) );
         return weekDefinition;
     }
 
@@ -510,7 +510,7 @@ public final class WeekDefinitionService
         }
         if ( !listWeekChanged.isEmpty( ) )
         {
-            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( nIdForm, listWeekChanged ) );
+            AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( nIdForm, listWeekChanged ) );
         }
     }
 
@@ -585,7 +585,7 @@ public final class WeekDefinitionService
         }
 
         assignWeekDefintion( listWeekToRemove, buildListWeekToEdit, nIdForm );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( nIdForm, newWeek ) );
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( nIdForm, newWeek ) );
     }
 
     private static void assignWeekDefintion( List<WeekDefinition> listWeekTodRemove, List<WeekDefinition> listWeekToEdit, int nIdForm )

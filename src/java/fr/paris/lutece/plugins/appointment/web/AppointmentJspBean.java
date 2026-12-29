@@ -33,7 +33,6 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
-import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import java.sql.Date;
 import java.time.LocalDate;
@@ -91,6 +90,7 @@ import fr.paris.lutece.plugins.appointment.service.WeekDefinitionService;
 import fr.paris.lutece.plugins.appointment.service.addon.AppointmentAddOnManager;
 import fr.paris.lutece.plugins.appointment.service.export.AppointmentExportService;
 import fr.paris.lutece.plugins.appointment.service.export.ExcelAppointmentGenerator;
+import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvents;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentWorkflowActionEvent;
 import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.spi.CDI;
@@ -1874,7 +1874,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
 
                         _workflowService.doProcessAction( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, nIdAction, slot.getIdForm( ),
                                 request, getLocale( ), false, null );
-                        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
+                        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
                         logAdminAction( AccessLoggerConstants.EVENT_TYPE_ACTION, "appointment.processWorkflowAction", Map.of( "id_appointment", nIdAppointment, "id_action", nIdAction ) );
                     }
                 }

@@ -34,7 +34,6 @@
 package fr.paris.lutece.plugins.appointment.web;
 
 import fr.paris.lutece.portal.service.security.SecurityRefusalLog;
-import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -96,6 +95,7 @@ import fr.paris.lutece.plugins.appointment.service.SlotService;
 import fr.paris.lutece.plugins.appointment.service.UserService;
 import fr.paris.lutece.plugins.appointment.service.Utilities;
 import fr.paris.lutece.plugins.appointment.service.WeekDefinitionService;
+import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvents;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentWorkflowActionEvent;
 import fr.paris.lutece.plugins.appointment.service.upload.AppointmentAsynchronousUploadHandler;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
@@ -1583,7 +1583,7 @@ public class AppointmentApp extends MVCApplication
                     {
                         _workflowService.doProcessAction( appointment.getIdAppointment( ), Appointment.APPOINTMENT_RESOURCE_TYPE,
                                 appointment.getIdActionCancelled( ), appointmentDto.getIdForm( ), request, request.getLocale( ), true, null );
-                        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionCancelled( ) ) );
+                        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionCancelled( ) ) );
                     }
                     catch( Exception e )
                     {
@@ -2000,7 +2000,7 @@ public class AppointmentApp extends MVCApplication
 
                         _workflowService.doProcessAction( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, nIdAction, slot.getIdForm( ),
                                 request, getLocale( request ), false, luteceUser );
-                        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
+                        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
 
                     }
                     addInfo( MESSAGE_WF_ACTION_SUCESS, getLocale( request ) );
