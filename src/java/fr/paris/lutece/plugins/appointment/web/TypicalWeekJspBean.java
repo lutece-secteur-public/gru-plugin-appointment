@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.security.AccessLoggerConstants;
 import org.apache.commons.lang3.math.NumberUtils;
 import fr.paris.lutece.plugins.appointment.business.planning.WorkingDayHome;
@@ -926,7 +927,7 @@ public class TypicalWeekJspBean extends AbstractAppointmentFormAndSlotJspBean
         if ( CollectionUtils.isNotEmpty( listTimeSlot ) && CollectionUtils.isNotEmpty( listWeekDefinition ) )
         {
 
-            CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new WeekDefinitionEvent( nIdForm, listWeekDefinition ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( nIdForm, listWeekDefinition ) );
         }
 
         addInfo( MESSAGE_INFO_SLOT_UPDATED, getLocale( ) );

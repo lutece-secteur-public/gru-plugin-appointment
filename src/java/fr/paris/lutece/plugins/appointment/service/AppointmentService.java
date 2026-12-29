@@ -56,6 +56,7 @@ import fr.paris.lutece.plugins.appointment.business.user.User;
 import fr.paris.lutece.plugins.appointment.business.user.UserHome;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvent;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEvent;
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import fr.paris.lutece.plugins.appointment.web.dto.AppointmentDTO;
@@ -433,10 +434,10 @@ public final class AppointmentService
                 UserHome.delete( appointmentToDelete.getIdUser( ) );
             }
             TransactionManager.commitTransaction( AppointmentPlugin.getPlugin( ) );
-            CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new AppointmentEvent( nIdAppointment ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new AppointmentEvent( nIdAppointment ) );
             for ( AppointmentSlot appSlot : appointmentToDelete.getListAppointmentSlot( ) )
             {
-                CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( appSlot.getIdSlot( ) ) );
+                AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new SlotEvent( appSlot.getIdSlot( ) ) );
             }
         }
         catch( Exception e )
@@ -553,7 +554,7 @@ public final class AppointmentService
                 AppointmentResponseService.insertAppointmentResponse( nIdappointment, response.getIdResponse( ) );
             }
         }
-        CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new AppointmentEvent( nIdappointment ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new AppointmentEvent( nIdappointment ) );
     }
 
     /**
@@ -594,12 +595,12 @@ public final class AppointmentService
                 }
             AppointmentHome.update( appointment );
             TransactionManager.commitTransaction( AppointmentPlugin.getPlugin( ) );
-            CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new AppointmentEvent( appointment.getIdAppointment( ) ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new AppointmentEvent( appointment.getIdAppointment( ) ) );
             if ( statusUpdated )
             {
                 for ( AppointmentSlot appSlot : oldAppointment.getListAppointmentSlot( ) )
                 {
-                    CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( appSlot.getIdSlot( ) ) );
+                    AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new SlotEvent( appSlot.getIdSlot( ) ) );
                 }
             }
         }

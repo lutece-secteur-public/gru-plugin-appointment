@@ -53,6 +53,7 @@ import fr.paris.lutece.plugins.appointment.business.planning.WorkingDay;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRuleHome;
 import fr.paris.lutece.plugins.appointment.service.event.WeekDefinitionEvent;
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
@@ -235,7 +236,7 @@ public final class TimeSlotService
         if ( CollectionUtils.isNotEmpty( listWeek ) )
         {
 
-            CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new WeekDefinitionEvent( reservationRule.getIdForm( ), listWeek ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( reservationRule.getIdForm( ), listWeek ) );
         }
     }
 

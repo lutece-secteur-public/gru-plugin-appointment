@@ -57,6 +57,7 @@ import fr.paris.lutece.plugins.appointment.business.slot.Period;
 import fr.paris.lutece.plugins.appointment.business.slot.Slot;
 import fr.paris.lutece.plugins.appointment.business.slot.SlotHome;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEvent;
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import jakarta.enterprise.inject.spi.CDI;
@@ -532,7 +533,7 @@ public final class SlotService
         for ( Slot slotToDelete : listSlotToDelete )
         {
             SlotHome.delete( slotToDelete.getIdSlot( ) );
-            CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new SlotEvent( slotToDelete ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new SlotEvent( slotToDelete ) );
         }
 
     }
@@ -547,7 +548,7 @@ public final class SlotService
     {
         int nIdSlot = slot.getIdSlot( );
         SlotHome.delete( nIdSlot );
-        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ).fireAsync( new SlotEvent( slot ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new SlotEvent( slot ) );
     }
 
     /**

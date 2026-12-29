@@ -74,6 +74,7 @@ import fr.paris.lutece.plugins.appointment.service.event.AppointmentDateChangedE
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvent;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentWorkflowActionEvent;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEvent;
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEndingTimeChangedEvent;
@@ -251,8 +252,7 @@ public final class SlotSafeService
             LOGGER.debug( "Slot of the form {} starting at {} created by another request", slot.getIdForm( ), slot.getStartingDateTime( ) );
             return slotCreated;
         }
-        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.CREATE ) )
-                .fireAsync( new SlotEvent( slot.getIdSlot( ) ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.CREATE ) ), new SlotEvent( slot.getIdSlot( ) ) );
         return slot;
     }
 
@@ -806,16 +806,16 @@ public final class SlotSafeService
         if ( isReport )
         {
             List<Integer> listIdSlot = appointment.getListAppointmentSlot( ).stream( ).map( AppointmentSlot::getIdSlot ).collect( Collectors.toList( ) );
-            CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentDateChangedEvent.class ).fireAsync( new AppointmentDateChangedEvent( appointment.getIdAppointment( ), listIdSlot, locale ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentDateChangedEvent.class ), new AppointmentDateChangedEvent( appointment.getIdAppointment( ), listIdSlot, locale ) );
             if ( appointment.getIdActionReported( ) != 0 )
             {
-                CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ).fireAsync( new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionReported( ) ) );
+                AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionReported( ) ) );
             }
 
         }
         else
         {
-            CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.CREATE ) ).fireAsync( new AppointmentEvent( appointment.getIdAppointment( ) ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.CREATE ) ), new AppointmentEvent( appointment.getIdAppointment( ) ) );
         }
     }
 
@@ -827,7 +827,7 @@ public final class SlotSafeService
      */
     private static void fireSlotUpdated( int nIdSlot )
     {
-        CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new SlotEvent( nIdSlot ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new SlotEvent( nIdSlot ) );
     }
 
     /**
@@ -907,7 +907,7 @@ public final class SlotSafeService
                 // slot
                 updateSlotWithShift( slot, previousEndingTime );
             }
-            CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEndingTimeChangedEvent.class ).fireAsync( new SlotEndingTimeChangedEvent( slot.getIdSlot( ), slot.getIdForm( ), slot.getEndingDateTime( ) ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( SlotEndingTimeChangedEvent.class ), new SlotEndingTimeChangedEvent( slot.getIdSlot( ), slot.getIdForm( ), slot.getEndingDateTime( ) ) );
         }
         else
         {

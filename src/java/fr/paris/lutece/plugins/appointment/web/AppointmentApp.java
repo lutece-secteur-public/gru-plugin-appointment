@@ -33,6 +33,7 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -1582,7 +1583,7 @@ public class AppointmentApp extends MVCApplication
                     {
                         _workflowService.doProcessAction( appointment.getIdAppointment( ), Appointment.APPOINTMENT_RESOURCE_TYPE,
                                 appointment.getIdActionCancelled( ), appointmentDto.getIdForm( ), request, request.getLocale( ), true, null );
-                        CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ).fireAsync( new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionCancelled( ) ) );
+                        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( appointment.getIdAppointment( ), appointment.getIdActionCancelled( ) ) );
                     }
                     catch( Exception e )
                     {
@@ -1999,7 +2000,7 @@ public class AppointmentApp extends MVCApplication
 
                         _workflowService.doProcessAction( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, nIdAction, slot.getIdForm( ),
                                 request, getLocale( request ), false, luteceUser );
-                        CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ).fireAsync( new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
+                        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
 
                     }
                     addInfo( MESSAGE_WF_ACTION_SUCESS, getLocale( request ) );

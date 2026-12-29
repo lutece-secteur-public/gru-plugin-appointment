@@ -53,6 +53,7 @@ import fr.paris.lutece.plugins.appointment.business.planning.WorkingDayHome;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRule;
 import fr.paris.lutece.plugins.appointment.business.rule.ReservationRuleHome;
 import fr.paris.lutece.plugins.appointment.service.event.WeekDefinitionEvent;
+import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.i18n.I18nService;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
@@ -212,7 +213,7 @@ public final class ReservationRuleService
         if ( CollectionUtils.isNotEmpty( listWeek ) )
         {
 
-            CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ).fireAsync( new WeekDefinitionEvent( appointmentForm.getIdForm( ), listWeek ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( appointmentForm.getIdForm( ), listWeek ) );
         }
     }
 
@@ -266,8 +267,7 @@ public final class ReservationRuleService
         List<WeekDefinition> listWeek = WeekDefinitionService.findByReservationRule( appointmentForm.getIdReservationRule( ) );
         if ( CollectionUtils.isNotEmpty( listWeek ) )
         {
-            CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) )
-                    .fireAsync( new WeekDefinitionEvent( appointmentForm.getIdForm( ), listWeek ) );
+            AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.UPDATE ) ), new WeekDefinitionEvent( appointmentForm.getIdForm( ), listWeek ) );
         }
     }
 
