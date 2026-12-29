@@ -286,6 +286,17 @@ public class SlotSafeServiceClusterTest extends LuteceTestCase
     }
 
     /**
+     * A booking is done again after a deadlock, never when the database does not know whether the transaction is done
+     */
+    @Test
+    public void testStatesOfARollback( )
+    {
+        assertTrue( SlotSafeService.isTransactionRollback( new IllegalStateException( new java.sql.SQLException( "test", "40001" ) ) ) );
+        assertFalse( SlotSafeService.isTransactionRollback( new IllegalStateException( new java.sql.SQLException( "test", "40003" ) ) ) );
+        assertFalse( SlotSafeService.isTransactionRollback( new IllegalStateException( new java.sql.SQLException( "test", "08003" ) ) ) );
+    }
+
+    /**
      * The capacity changed by a delta: lowered only over free places (not booked, not held), raised up to a ceiling, all the slots or none
      */
     @Test

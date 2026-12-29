@@ -125,6 +125,7 @@ public final class SlotSafeService
     private static final Logger LOGGER = LogManager.getLogger( );
     private static final RepeatedErrorLog REPLAYS = new RepeatedErrorLog( LOGGER );
     private static final String SQL_STATE_CLASS_TRANSACTION_ROLLBACK = "40";
+    private static final String SQL_STATE_COMPLETION_UNKNOWN = "40003";
     private static final int DEFAULT_HOLD_MINUTES = 1;
     private static final long MILLIS_PER_MINUTE = 60_000L;
 
@@ -186,7 +187,8 @@ public final class SlotSafeService
     }
 
     /**
-     * Tell whether an exception comes from a transaction rolled back by the database (SQLState class 40: deadlock, serialization failure)
+     * Tell whether an exception comes from a transaction rolled back by the database (SQLState class 40: deadlock, serialization failure). When the
+     * database does not know whether the transaction is done (40003), this is not the case: doing it again could book twice
      *
      * @param e
      *            the exception
@@ -199,7 +201,7 @@ public final class SlotSafeService
             if ( cause instanceof SQLException )
             {
                 String strSqlState = ( (SQLException) cause ).getSQLState( );
-                if ( strSqlState != null && strSqlState.startsWith( SQL_STATE_CLASS_TRANSACTION_ROLLBACK ) )
+                if ( strSqlState != null && strSqlState.startsWith( SQL_STATE_CLASS_TRANSACTION_ROLLBACK ) && !SQL_STATE_COMPLETION_UNKNOWN.equals( strSqlState ) )
                 {
                     return true;
                 }
