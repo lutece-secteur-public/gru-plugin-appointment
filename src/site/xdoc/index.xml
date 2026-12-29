@@ -44,6 +44,10 @@
                         removed (module appointment-desk 2.1.0 and later follow).</li>
                 </ul>
             </subsection>
+            <subsection name="Events">
+                <p>The events of the appointments, slots, weeks and forms (<code>AppointmentEvent</code>, <code>SlotEvent</code>, <code>WeekDefinitionEvent</code>, <code>FormEvent</code>, <code>AppointmentDateChangedEvent</code>, <code>AppointmentFormRemovalEvent</code>, <code>AppointmentWorkflowActionEvent</code>, <code>SlotEndingTimeChangedEvent</code>) are asynchronous: observe them with <code>@ObservesAsync</code>, <code>@Observes</code> does not receive them.</p>
+                <p>An error of an observer is written in the log with the name of the event (counted: 1st, 10th, 100th time and at least every 15 minutes) and does not make the booking fail. The work of this observer is not done again: an observer that must not lose a change has to keep it, as the modules for Solr and Elasticsearch do.</p>
+            </subsection>
         </section>
     </body>
 </document>

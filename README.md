@@ -40,6 +40,12 @@ Each class has its own logger, whose name is the full name of the class: the mes
 
 The access log of the core (`lutece.accessLogger.BO`) keeps who created, copied, modified, enabled, disabled or removed a form, its messages, its weeks and slots, and who created, modified, cancelled or removed an appointment: the ids only. An action on several slots gives one line. A workflow action refused to a visitor is counted at `warn` on `lutece.security`.
 
+## Events
+
+The events of the appointments, slots, weeks and forms (`AppointmentEvent`, `SlotEvent`, `WeekDefinitionEvent`, `FormEvent`, `AppointmentDateChangedEvent`, `AppointmentFormRemovalEvent`, `AppointmentWorkflowActionEvent`, `SlotEndingTimeChangedEvent`) are asynchronous: observe them with `@ObservesAsync`, `@Observes` does not receive them.
+
+An error of an observer is written in the log with the name of the event (counted: 1st, 10th, 100th time and at least every 15 minutes) and does not make the booking fail. The work of this observer is not done again: an observer that must not lose a change has to keep it, as the modules for Solr and Elasticsearch do.
+
 ## Running the tests
 
 The plugin appointment have junit tests suites.
