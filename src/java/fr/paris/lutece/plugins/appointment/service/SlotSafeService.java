@@ -871,7 +871,9 @@ public final class SlotSafeService
                     }
 
                     // Another action is in progress on the appointment: the postponement is saved, the action is not processed twice
-                    LOGGER.debug( "Postponement action skipped for the appointment {}: {}", appointment.getIdAppointment( ), e.getCause( ).getMessage( ) );
+                    LOGGER.warn( "Appointment {} (form {}, workflow {}): the postponement is saved, its workflow action {} was not run because another action was in "
+                            + "progress on the appointment: check its state, the action is to be done by hand if needed", appointment.getIdAppointment( ),
+                            form.getIdForm( ), form.getIdWorkflow( ), appointment.getIdActionReported( ) );
                 }
 
             }
