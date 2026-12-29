@@ -54,8 +54,22 @@ public class WeekDefinitionEvent
      */
     public WeekDefinitionEvent( WeekDefinition weekDefinition )
     {
+        this( 0, weekDefinition );
+    }
+
+    /**
+     * Constructor for assigned / unassigned events (CREATE / REMOVE), with the form: a period without typical week has no reservation rule (id 0), the
+     * form cannot be found from the week definition
+     *
+     * @param nIdForm
+     *            The form id
+     * @param weekDefinition
+     *            The week definition
+     */
+    public WeekDefinitionEvent( int nIdForm, WeekDefinition weekDefinition )
+    {
         _weekDefinition = weekDefinition;
-        _nIdForm = 0;
+        _nIdForm = nIdForm;
         _listWeekDefinition = null;
     }
 
@@ -75,7 +89,7 @@ public class WeekDefinitionEvent
     }
 
     /**
-     * @return the form id (set for UPDATE events)
+     * @return the form id, 0 if the event does not carry it (it is then the form of the reservation rule of the week definition)
      */
     public int getIdForm( )
     {

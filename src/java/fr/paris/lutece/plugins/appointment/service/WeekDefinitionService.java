@@ -98,8 +98,21 @@ public final class WeekDefinitionService
      */
     public static void removeWeekDefinition( WeekDefinition weekDefinition )
     {
+        removeWeekDefinition( 0, weekDefinition );
+    }
+
+    /**
+     * Remove the weekdefinition (and by cascade the working days and the time slots)
+     * 
+     * @param nIdForm
+     *            the id of the form, given to the observers of the event: they no longer need the reservation rule, that may be deleted meanwhile
+     * @param weekDefinition
+     *            the week definition to delete
+     */
+    public static void removeWeekDefinition( int nIdForm, WeekDefinition weekDefinition )
+    {
         WeekDefinitionHome.delete( weekDefinition.getIdWeekDefinition( ) );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new WeekDefinitionEvent( weekDefinition ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.REMOVE ) ), new WeekDefinitionEvent( nIdForm, weekDefinition ) );
     }
 
     /**
@@ -572,7 +585,7 @@ public final class WeekDefinitionService
         }
 
         assignWeekDefintion( listWeekToRemove, buildListWeekToEdit, nIdForm );
-        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( newWeek ) );
+        AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( WeekDefinitionEvent.class, new TypeQualifier( EventAction.CREATE ) ), new WeekDefinitionEvent( nIdForm, newWeek ) );
     }
 
     private static void assignWeekDefintion( List<WeekDefinition> listWeekTodRemove, List<WeekDefinition> listWeekToEdit, int nIdForm )
