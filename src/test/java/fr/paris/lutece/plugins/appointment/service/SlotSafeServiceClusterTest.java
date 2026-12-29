@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,6 +50,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -326,8 +333,38 @@ public class SlotSafeServiceClusterTest extends LuteceTestCase
         form.setIdWorkflow( 999_999 );
         FormHome.update( form );
 
-        SlotSafeService.handleWorkflowFailure( saved, _nIdForm, false, new AppException( "task failed" ) );
-        SlotSafeService.handleWorkflowFailure( saved, _nIdForm, true, new AppException( "postponement action failed" ) );
+        List<LogEvent> listEvents = new CopyOnWriteArrayList<>( );
+        Logger logger = (Logger) LogManager.getLogger( SlotSafeService.class );
+        AbstractAppender appender = new AbstractAppender( "SlotSafeServiceClusterTest", null, null, true, Property.EMPTY_ARRAY )
+        {
+            @Override
+            public void append( LogEvent event )
+            {
+                listEvents.add( event.toImmutable( ) );
+            }
+        };
+        appender.start( );
+        logger.addAppender( appender );
+        try
+        {
+            SlotSafeService.handleWorkflowFailure( saved, _nIdForm, false, new AppException( "canary", new IllegalStateException( "canary" ) ) );
+            SlotSafeService.handleWorkflowFailure( saved, _nIdForm, true, new AppException( "canary", new IllegalStateException( "canary" ) ) );
+        }
+        finally
+        {
+            logger.removeAppender( appender );
+            appender.stop( );
+        }
+
+        assertTrue( "each failure is written", listEvents.size( ) >= 2 );
+        assertNotNull( saved.getReference( ) );
+        for ( LogEvent event : listEvents )
+        {
+            String strLine = event.getMessage( ).getFormattedMessage( ) + ( event.getThrown( ) == null ? "" : ExceptionUtils.getStackTrace( event.getThrown( ) ) );
+            assertFalse( "no reference: it is enough to cancel the appointment", strLine.contains( saved.getReference( ) ) );
+            assertFalse( "no message of the cause", strLine.contains( "canary" ) );
+            assertTrue( "the place of the failure is kept", strLine.contains( "testWorkflowFailureKeepsTheAppointment" ) || strLine.contains( "not created" ) );
+        }
 
         assertNotNull( "the appointment is kept", AppointmentService.findAppointmentById( nIdAppointment ) );
         assertEquals( "its place stays booked", 1, SlotHome.findByPrimaryKey( slot.getIdSlot( ) ).getNbPlacesTaken( ) );

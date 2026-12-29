@@ -74,6 +74,7 @@ import fr.paris.lutece.plugins.appointment.service.event.AppointmentDateChangedE
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentEvent;
 import fr.paris.lutece.plugins.appointment.service.event.AppointmentWorkflowActionEvent;
 import fr.paris.lutece.plugins.appointment.service.event.SlotEvent;
+import fr.paris.lutece.portal.service.util.RepeatedErrorLog;
 import fr.paris.lutece.portal.service.event.AsyncEvents;
 import fr.paris.lutece.portal.service.event.EventAction;
 import fr.paris.lutece.portal.service.event.Type.TypeQualifier;
@@ -625,24 +626,24 @@ public final class SlotSafeService
         catch( Exception e )
         {
             LOGGER.error( "Initial workflow state of the appointment {} (form {}) not created after the failure of its workflow: {}",
-                    appointment.getIdAppointment( ), nIdForm, e.getMessage( ), e );
+                    appointment.getIdAppointment( ), nIdForm, RepeatedErrorLog.describe( e ), RepeatedErrorLog.withoutMessages( e ) );
         }
         int nIdWorkflow = ( form != null ) ? form.getIdWorkflow( ) : 0;
         if ( bReport )
         {
-            LOGGER.error( "Workflow of the postponement of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the "
+            LOGGER.error( "Workflow of the postponement of the appointment {} (form {}, workflow {}) failed after its saving: the "
                     + "postponement is kept, the postponement action is to be done by hand{}. Cause: {}", appointment.getIdAppointment( ),
-                    appointment.getReference( ), nIdForm, nIdWorkflow,
+                    nIdForm, nIdWorkflow,
                     ( strStateCreated != null ) ? "; the workflow resource was missing and is set to the initial state " + strStateCreated : "",
-                    cause.getMessage( ), cause );
+                    RepeatedErrorLog.describe( cause ), RepeatedErrorLog.withoutMessages( cause ) );
         }
         else
         {
-            LOGGER.error( "Workflow of the appointment {} (reference {}, form {}, workflow {}) failed after its saving: the appointment is kept, "
+            LOGGER.error( "Workflow of the appointment {} (form {}, workflow {}) failed after its saving: the appointment is kept, "
                     + "its workflow state is {}; the reflexive actions of the initial state were not run, to be done by hand. Cause: {}",
-                    appointment.getIdAppointment( ), appointment.getReference( ), nIdForm, nIdWorkflow,
-                    ( strStateCreated != null ) ? "set to the initial state " + strStateCreated : "the one already recorded (or none)", cause.getMessage( ),
-                    cause );
+                    appointment.getIdAppointment( ), nIdForm, nIdWorkflow,
+                    ( strStateCreated != null ) ? "set to the initial state " + strStateCreated : "the one already recorded (or none)",
+                    RepeatedErrorLog.describe( cause ), RepeatedErrorLog.withoutMessages( cause ) );
         }
     }
 
