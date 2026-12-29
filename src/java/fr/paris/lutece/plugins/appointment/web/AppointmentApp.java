@@ -1179,7 +1179,7 @@ public class AppointmentApp extends MVCApplication
         catch( AppointmentSavedException e )
         {
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            LOGGER.error( "The appointment {} is saved, but an action that follows its saving failed", nIdAppointment, e );
+            LOGGER.debug( "The appointment {} was already saved: the second submission is ignored", nIdAppointment );
         }
         LOGGER.debug( "Appointment {} made", nIdAppointment );
         _uploadHandler.removeSessionFiles( request.getSession( ) );
@@ -1604,8 +1604,8 @@ public class AppointmentApp extends MVCApplication
                 {
                     appointment.setIsCancelled( Boolean.TRUE );
                     AppointmentService.updateAppointment( appointment );
-                    LOGGER.debug( "Appointment {} cancelled", appointment.getIdAppointment( ) );
                 }
+                LOGGER.info( "Appointment {} cancelled by its user", appointment.getIdAppointment( ) );
                 Map<String, String> mapParameters = new HashMap<>( );
                 if ( StringUtils.isNotEmpty( request.getParameter( PARAMETER_FROM_MY_APPOINTMENTS ) ) )
                 {

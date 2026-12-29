@@ -822,10 +822,22 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             {
                 getAuthorizedAppointment( Integer.parseInt( strIdAppointment ), AppointmentResourceIdService.PERMISSION_DELETE_APPOINTMENT );
             }
-            for ( String strIdAppointment : tabIdAppointmentToDelete )
+            int nDone = 0;
+            boolean bCompleted = false;
+            try
             {
-                AppointmentService.deleteAppointment( Integer.valueOf( strIdAppointment ) );
-                logAdminAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeAppointment", Map.of( "id_appointment", Integer.valueOf( strIdAppointment ) ) );
+                for ( String strIdAppointment : tabIdAppointmentToDelete )
+                {
+                    AppointmentService.deleteAppointment( Integer.valueOf( strIdAppointment ) );
+                    nDone++;
+                    logAdminAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeAppointment", Map.of( "id_appointment", Integer.valueOf( strIdAppointment ) ) );
+                }
+                bCompleted = true;
+            }
+            finally
+            {
+                logAdminBulkAction( AccessLoggerConstants.EVENT_TYPE_DELETE, "appointment.removeMassAppointment", tabIdAppointmentToDelete.length, nDone, bCompleted,
+                        Map.of( "id_form", idForm ) );
             }
             addInfo( INFO_APPOINTMENT_MASSREMOVED, getLocale( ) );
         }
@@ -1016,6 +1028,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         ExcelAppointmentGenerator generator = new ExcelAppointmentGenerator( defaultColumnList, locale, listAppointmentsDTO, customColumnList );
 
         _temporaryFileGeneratorService.generateFile( generator, getUser( ) );
+        logAdminAction( AccessLoggerConstants.EVENT_TYPE_READ, "appointment.exportAppointments", Map.of( "id_form", Integer.parseInt( strIdForm ), "appointments", listAppointmentsDTO.size( ) ) );
         addInfo( "appointment.export.async.message", getLocale( ) );
 
         return getManageAppointments( request );
@@ -1583,7 +1596,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         {
 
             nIdAppointment = _validatedAppointment.getIdAppointment( );
-            LOGGER.error( "The appointment {} is saved, but an action that follows its saving failed", nIdAppointment, e );
+            LOGGER.debug( "The appointment {} was already saved: the second submission is ignored", nIdAppointment );
         }
         _nNbPlacesToTake = 0;
         // the holds of the slots booked are given back by the save
@@ -1833,6 +1846,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                         {
                             return redirect( request, strError );
                         }
+                        logAdminAction( AccessLoggerConstants.EVENT_TYPE_ACTION, "appointment.processWorkflowAction", Map.of( "id_appointment", nIdAppointment, "id_action", nIdAction ) );
                     }
                     else if ( _taskService.isResolvable( ) )
                     {
@@ -1861,6 +1875,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                         _workflowService.doProcessAction( nIdAppointment, Appointment.APPOINTMENT_RESOURCE_TYPE, nIdAction, slot.getIdForm( ),
                                 request, getLocale( ), false, null );
                         AsyncEvents.fire( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
+                        logAdminAction( AccessLoggerConstants.EVENT_TYPE_ACTION, "appointment.processWorkflowAction", Map.of( "id_appointment", nIdAppointment, "id_action", nIdAction ) );
                     }
                 }
                 catch( Exception e )

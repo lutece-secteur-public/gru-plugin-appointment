@@ -834,6 +834,9 @@ public class AppointmentFormJspBean extends AbstractAppointmentFormAndSlotJspBea
             }
             SlotService.deleteListSlots( listSlotsToDelete );
             ClosingDayService.saveListClosingDay( nIdForm, listDateToSave );
+            logAdminAction( AccessLoggerConstants.EVENT_TYPE_MODIFY, "appointment.importClosingDays",
+                    Map.of( "id_form", nIdForm, "read", listDateImported.size( ), "saved", listDateToSave.size( ), "refused", listDateWithError.size( ), "removed_slots",
+                            listSlotsToDelete.size( ) ) );
             addInfo( MESSAGE_INFO_IMPORTED_CLOSING_DAYS, getLocale( ) );
         }
     }
