@@ -104,6 +104,46 @@ public interface IAppointmentDAO
     void resetNotification( int nIdAppointment, Plugin plugin );
 
     /**
+     * Change the workflow actions that cancel and report an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     * @param nIdActionReported
+     *            the id of the action that reports it
+     * @param plugin
+     *            the plugin
+     */
+    void updateCancelAndReportActions( int nIdAppointment, int nIdActionCancelled, int nIdActionReported, Plugin plugin );
+
+    /**
+     * Change the workflow action that cancels an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     * @param plugin
+     *            the plugin
+     * @return 1 if the value is changed, 0 if the appointment already has it or does not exist
+     */
+    int updateCancelAction( int nIdAppointment, int nIdActionCancelled, Plugin plugin );
+
+    /**
+     * Change the administrator in charge of an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdAdminUser
+     *            the id of the administrator
+     * @param plugin
+     *            the plugin
+     * @return 1 if the value is changed, 0 if the appointment already has it or does not exist
+     */
+    int updateAdminUser( int nIdAppointment, int nIdAdminUser, Plugin plugin );
+
+    /**
      * Delete a record from the table
      * 
      * @param nIdAppointment

@@ -71,6 +71,9 @@ public class AppointmentDAO implements IAppointmentDAO
     private static final String SQL_QUERY_UPDATE = "UPDATE appointment_appointment SET reference = ?, nb_places = ?, is_cancelled = ?, id_action_cancelled = ?, id_action_reported = ?, notification = ?, id_admin_user = ?, admin_access_code_create = ?, id_user = ?, date_appointment_create = ? WHERE id_appointment = ?";
     private static final String SQL_QUERY_UPDATE_NOTIFICATION = "UPDATE appointment_appointment SET notification = ? WHERE id_appointment = ? AND notification = ? AND is_cancelled = ?";
     private static final String SQL_QUERY_RESET_NOTIFICATION = "UPDATE appointment_appointment SET notification = ? WHERE id_appointment = ?";
+    private static final String SQL_QUERY_UPDATE_CANCEL_AND_REPORT_ACTIONS = "UPDATE appointment_appointment SET id_action_cancelled = ?, id_action_reported = ? WHERE id_appointment = ?";
+    private static final String SQL_QUERY_UPDATE_CANCEL_ACTION = "UPDATE appointment_appointment SET id_action_cancelled = ? WHERE id_appointment = ? AND ( id_action_cancelled IS NULL OR id_action_cancelled <> ? )";
+    private static final String SQL_QUERY_UPDATE_ADMIN_USER = "UPDATE appointment_appointment SET id_admin_user = ? WHERE id_appointment = ? AND ( id_admin_user IS NULL OR id_admin_user <> ? )";
     private static final String SQL_QUERY_DELETE = "DELETE FROM appointment_appointment WHERE id_appointment = ?";
     private static final String SQL_QUERY_SELECT_COLUMNS = "SELECT appointment.id_appointment, appointment.reference, appointment.nb_places, appointment.is_cancelled, appointment.id_action_cancelled, appointment.id_action_reported, appointment.notification, appointment.id_admin_user, appointment.admin_access_code_create, appointment.id_user, appointment.date_appointment_create ";
     private static final String SQL_QUERY_SELECT = SQL_QUERY_SELECT_COLUMNS + "FROM appointment_appointment appointment WHERE id_appointment = ?";
@@ -269,11 +272,48 @@ public class AppointmentDAO implements IAppointmentDAO
     @Override
     public void resetNotification( int nIdAppointment, Plugin plugin )
     {
-        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_RESET_NOTIFICATION, plugin ) )
+        executeUpdate( SQL_QUERY_RESET_NOTIFICATION, plugin, 0, nIdAppointment );
+    }
+
+    @Override
+    public void updateCancelAndReportActions( int nIdAppointment, int nIdActionCancelled, int nIdActionReported, Plugin plugin )
+    {
+        executeUpdate( SQL_QUERY_UPDATE_CANCEL_AND_REPORT_ACTIONS, plugin, nIdActionCancelled, nIdActionReported, nIdAppointment );
+    }
+
+    @Override
+    public int updateCancelAction( int nIdAppointment, int nIdActionCancelled, Plugin plugin )
+    {
+        return executeUpdate( SQL_QUERY_UPDATE_CANCEL_ACTION, plugin, nIdActionCancelled, nIdAppointment, nIdActionCancelled );
+    }
+
+    @Override
+    public int updateAdminUser( int nIdAppointment, int nIdAdminUser, Plugin plugin )
+    {
+        return executeUpdate( SQL_QUERY_UPDATE_ADMIN_USER, plugin, nIdAdminUser, nIdAppointment, nIdAdminUser );
+    }
+
+    /**
+     * Execute an update whose parameters are all integers
+     * 
+     * @param strQuery
+     *            the query
+     * @param plugin
+     *            the plugin
+     * @param values
+     *            the values of the parameters, in their order
+     * @return the number of rows updated
+     */
+    private static int executeUpdate( String strQuery, Plugin plugin, int... values )
+    {
+        try ( DAOUtil daoUtil = new DAOUtil( strQuery, plugin ) )
         {
-            daoUtil.setInt( 1, 0 );
-            daoUtil.setInt( 2, nIdAppointment );
+            for ( int i = 0; i < values.length; i++ )
+            {
+                daoUtil.setInt( i + 1, values [i] );
+            }
             daoUtil.executeUpdate( );
+            return daoUtil.getReturnedRowCount( );
         }
     }
 

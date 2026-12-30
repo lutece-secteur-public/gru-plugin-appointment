@@ -644,6 +644,68 @@ public final class AppointmentService
     }
 
     /**
+     * Change the workflow actions that cancel and report an appointment, without writing its other columns: a change made meanwhile, such as a cancellation, is
+     * kept. A cancelled appointment is changed too, as it can be validated again. No event is sent.
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     * @param nIdActionReported
+     *            the id of the action that reports it
+     */
+    public static void updateCancelAndReportActions( int nIdAppointment, int nIdActionCancelled, int nIdActionReported )
+    {
+        AppointmentHome.updateCancelAndReportActions( nIdAppointment, nIdActionCancelled, nIdActionReported );
+    }
+
+    /**
+     * Change the workflow action that cancels an appointment, without writing its other columns: a change made meanwhile, such as a cancellation, is kept. A
+     * cancelled appointment is changed too, as it can be validated again. The event of an updated appointment is sent when the value is another one.
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     */
+    public static void updateCancelAction( int nIdAppointment, int nIdActionCancelled )
+    {
+        if ( AppointmentHome.updateCancelAction( nIdAppointment, nIdActionCancelled ) )
+        {
+            fireAppointmentUpdated( nIdAppointment );
+        }
+    }
+
+    /**
+     * Change the administrator in charge of an appointment, without writing its other columns: a change made meanwhile, such as a cancellation, is kept. A
+     * cancelled appointment is changed too. The event of an updated appointment is sent when the value is another one.
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdAdminUser
+     *            the id of the administrator
+     */
+    public static void updateAdminUser( int nIdAppointment, int nIdAdminUser )
+    {
+        if ( AppointmentHome.updateAdminUser( nIdAppointment, nIdAdminUser ) )
+        {
+            fireAppointmentUpdated( nIdAppointment );
+        }
+    }
+
+    /**
+     * Fire the event of an updated appointment
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     */
+    private static void fireAppointmentUpdated( int nIdAppointment )
+    {
+        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentEvent.class, new TypeQualifier( EventAction.UPDATE ) ),
+                new AppointmentEvent( nIdAppointment ) );
+    }
+
+    /**
      * Save an appointment in database
      *
      * @param appointmentDTO

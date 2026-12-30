@@ -130,6 +130,49 @@ public final class AppointmentHome
     }
 
     /**
+     * Change the workflow actions that cancel and report an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     * @param nIdActionReported
+     *            the id of the action that reports it
+     */
+    public static void updateCancelAndReportActions( int nIdAppointment, int nIdActionCancelled, int nIdActionReported )
+    {
+        _dao.updateCancelAndReportActions( nIdAppointment, nIdActionCancelled, nIdActionReported, _plugin );
+    }
+
+    /**
+     * Change the workflow action that cancels an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdActionCancelled
+     *            the id of the action that cancels it
+     * @return true if the value is changed, false if the appointment already has it or does not exist
+     */
+    public static boolean updateCancelAction( int nIdAppointment, int nIdActionCancelled )
+    {
+        return _dao.updateCancelAction( nIdAppointment, nIdActionCancelled, _plugin ) == 1;
+    }
+
+    /**
+     * Change the administrator in charge of an appointment, and no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nIdAdminUser
+     *            the id of the administrator
+     * @return true if the value is changed, false if the appointment already has it or does not exist
+     */
+    public static boolean updateAdminUser( int nIdAppointment, int nIdAdminUser )
+    {
+        return _dao.updateAdminUser( nIdAppointment, nIdAdminUser, _plugin ) == 1;
+    }
+
+    /**
      * Delete the Appointment whose identifier is specified in parameter
      * 
      * @param nKey

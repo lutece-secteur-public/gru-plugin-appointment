@@ -57,6 +57,12 @@ An error of an observer is written in the log with the name of the event (counte
 
 This rank goes back to 0 when an appointment is moved to another date or time, in the same transaction: the reminders of the new date are sent. It stays the same when the appointment is saved again on the same date and time.
 
+To change one value of an appointment, do not read it, change it and give it to `AppointmentService.updateAppointment`: that writes every column, so it undoes a cancellation made meanwhile. Use the method that writes this value only:
+
+*   `updateCancelAndReportActions`: the workflow actions that cancel and report the appointment, without event.
+*   `updateCancelAction`: the workflow action that cancels the appointment, with the event of an updated appointment when the value is another one.
+*   `updateAdminUser`: the administrator in charge, with the same event.
+
 ## Running the tests
 
 The plugin appointment have junit tests suites.

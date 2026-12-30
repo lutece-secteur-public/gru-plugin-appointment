@@ -35,6 +35,7 @@ package fr.paris.lutece.plugins.appointment.service;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -58,7 +59,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.ObservesAsync;
 
 /**
- * The notification of an appointment is changed alone, when it still has the expected value and when the appointment is not cancelled
+ * The notification of an appointment is changed alone, when it still has the expected value and when the appointment is not cancelled. Its actions and
+ * its administrator are changed alone too, even when it is cancelled.
  */
 public class AppointmentNotificationTest extends LuteceTestCase
 {
@@ -165,6 +167,47 @@ public class AppointmentNotificationTest extends LuteceTestCase
 
         Thread.sleep( NOT_SENT_MILLIS );
         assertFalse( Recorder.EVENTS.contains( _appointment.getIdAppointment( ) ), "no event" );
+    }
+
+    @Test
+    public void testActionsAndAdministratorOfACancelledAppointment( ) throws InterruptedException
+    {
+        assertTrue( update( 0, 2 ) );
+        Appointment cancelled = stored( );
+        cancelled.setIsCancelled( true );
+        AppointmentHome.update( cancelled );
+        int nIdAppointment = _appointment.getIdAppointment( );
+
+        AppointmentService.updateCancelAndReportActions( nIdAppointment, 21, 22 );
+        assertColumns( 21, 22, 0 );
+        Thread.sleep( NOT_SENT_MILLIS );
+        assertEquals( 0, Collections.frequency( Recorder.EVENTS, nIdAppointment ), "no event" );
+
+        AppointmentService.updateCancelAction( nIdAppointment, 31 );
+        assertColumns( 31, 22, 0 );
+        AppointmentService.updateAdminUser( nIdAppointment, 7 );
+        assertColumns( 31, 22, 7 );
+        // the same values again: nothing is changed, so no event
+        AppointmentService.updateCancelAction( nIdAppointment, 31 );
+        AppointmentService.updateAdminUser( nIdAppointment, 7 );
+        assertColumns( 31, 22, 7 );
+        Thread.sleep( NOT_SENT_MILLIS );
+        assertEquals( 2, Collections.frequency( Recorder.EVENTS, nIdAppointment ), "one event for each change" );
+    }
+
+    /** The other columns stay those of an appointment cancelled after its second reminder */
+    private void assertColumns( int nIdActionCancelled, int nIdActionReported, int nIdAdminUser )
+    {
+        Appointment appointment = stored( );
+        assertEquals( nIdActionCancelled, appointment.getIdActionCancelled( ) );
+        assertEquals( nIdActionReported, appointment.getIdActionReported( ) );
+        assertEquals( nIdAdminUser, appointment.getIdAdminUser( ) );
+        assertTrue( appointment.getIsCancelled( ) );
+        assertEquals( 2, appointment.getNotification( ) );
+        assertEquals( "notification-test", appointment.getReference( ) );
+        assertEquals( 1, appointment.getNbPlaces( ) );
+        assertEquals( _user.getIdUser( ), appointment.getIdUser( ) );
+        assertEquals( 2, SlotHome.findByPrimaryKey( _slot.getIdSlot( ) ).getNbRemainingPlaces( ), "the places are not taken back" );
     }
 
     private boolean update( int nOldNotification, int nNewNotification )
