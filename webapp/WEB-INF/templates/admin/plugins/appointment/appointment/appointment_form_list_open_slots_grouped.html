@@ -175,6 +175,8 @@
         });
 
         calendar.render();
+        // The theme shows the page at the end of DOMContentLoaded: the calendar was measured while hidden, so measure it again
+        requestAnimationFrame(function() { calendar.updateSize(); });
 
         function applyButtonStyles() {
             var selectors = {
