@@ -1,22 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
     <parent>
         <artifactId>lutece-global-pom</artifactId>
         <groupId>fr.paris.lutece.tools</groupId>
         <version>8.1.0</version>
     </parent>
-
     <modelVersion>4.0.0</modelVersion>
     <groupId>fr.paris.lutece.plugins</groupId>
     <artifactId>plugin-appointment</artifactId>
     <packaging>lutece-plugin</packaging>
-    <version>4.1.0-beta-01</version>
     <name>Lutece appointment plugin</name>
-
-    <properties>
-        <componentName>appointment</componentName>
-        <core.version>[8.1.0-beta-01,)</core.version>
-        <genericattributes.version>[3.2.0-beta-01,)</genericattributes.version>
-    </properties>
+    <version>4.1.0</version>
+    <scm>
+        <connection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</connection>
+        <developerConnection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</developerConnection>
+        <tag>HEAD</tag>
+        <url>https://github.com/lutece-secteur-public/gru-plugin-appointment.git</url>
+    </scm>
     <repositories>
         <repository>
             <id>lutece</id>
@@ -38,19 +38,16 @@
             <version>${genericattributes.version}</version>
             <type>lutece-plugin</type>
         </dependency>
-            
         <dependency>
             <groupId>fr.paris.lutece.plugins</groupId>
             <artifactId>plugin-filegenerator</artifactId>
             <version>[3.1.0-beta-01,)</version>
             <type>lutece-plugin</type>
         </dependency>
-         
         <dependency>
             <groupId>com.fasterxml.jackson.datatype</groupId>
             <artifactId>jackson-datatype-jsr310</artifactId>
         </dependency>
-
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
@@ -68,11 +65,9 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
-   
-    <scm>
-        <connection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</connection>
-        <developerConnection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</developerConnection>
-        <url>https://github.com/lutece-secteur-public/gru-plugin-appointment.git</url>    
-        <tag>HEAD</tag>
-    </scm> 
+    <properties>
+        <componentName>appointment</componentName>
+        <core.version>[8.1.0-beta-01,)</core.version>
+        <genericattributes.version>[3.2.0-beta-01,)</genericattributes.version>
+    </properties>
 </project>
