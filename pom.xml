@@ -10,7 +10,7 @@
     <artifactId>plugin-appointment</artifactId>
     <packaging>lutece-plugin</packaging>
     <name>Lutece appointment plugin</name>
-    <version>4.1.1-SNAPSHOT</version>
+    <version>4.2.0-SNAPSHOT</version>
     <scm>
         <connection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</connection>
         <developerConnection>scm:git:https://github.com/lutece-secteur-public/gru-plugin-appointment.git</developerConnection>
