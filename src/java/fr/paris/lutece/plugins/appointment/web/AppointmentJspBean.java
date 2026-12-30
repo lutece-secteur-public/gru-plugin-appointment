@@ -1914,6 +1914,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
                         {
                             return redirect( request, strError );
                         }
+                        AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
                         logAdminAction( AccessLoggerConstants.EVENT_TYPE_ACTION, "appointment.processWorkflowAction", Map.of( "id_appointment", nIdAppointment, "id_action", nIdAction ) );
                     }
                     else if ( _taskService.isResolvable( ) )

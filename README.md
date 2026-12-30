@@ -51,6 +51,8 @@ A role with "Delete an appointment" or "Validate or Cancel an appointment" also 
 
 The events of the appointments, slots, weeks and forms (`AppointmentEvent`, `SlotEvent`, `WeekDefinitionEvent`, `FormEvent`, `AppointmentDateChangedEvent`, `AppointmentFormRemovalEvent`, `AppointmentWorkflowActionEvent`, `SlotEndingTimeChangedEvent`) are asynchronous: observe them with `@ObservesAsync`, `@Observes` does not receive them.
 
+`AppointmentWorkflowActionEvent` is sent once after an action started from a screen, with or without a task form. It is not sent when the form is refused or when the action ends with an error. After a postponement it is sent even if the workflow action failed. An observer must read the state again and not suppose that it changed.
+
 An error of an observer is written in the log with the name of the event (counted: 1st, 10th, 100th time and at least every 15 minutes) and does not make the booking fail. The work of this observer is not done again: an observer that must not lose a change has to keep it, as the modules for Solr and Elasticsearch do.
 
 `AppointmentService.updateNotification` writes the rank of the last reminder of an appointment only, and only when the appointment is not cancelled and still has the expected rank. It sends no event.

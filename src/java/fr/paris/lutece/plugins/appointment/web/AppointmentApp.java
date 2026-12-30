@@ -1966,6 +1966,7 @@ public class AppointmentApp extends MVCApplication
                                 addError( getTaskFormErrorMessage( request, strError, getLocale( request ) ) );
                                 return getWorkflowActionForm( request );
                             }
+                            AppointmentEvents.fireAfterCommit( CDI.current( ).getBeanManager( ).getEvent( ).select( AppointmentWorkflowActionEvent.class ), new AppointmentWorkflowActionEvent( nIdAppointment, nIdAction ) );
                         }
                         else
                         {
