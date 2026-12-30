@@ -78,6 +78,20 @@ public abstract class AbstractBackOfficeAccessTest extends LuteceTestCase
     protected static final String ROLE_SUPER_ADMIN = "super_admin";
     protected static final String WORKGROUP_OTHER = "appointment_bo_access_test_wg";
 
+    /**
+     * The mock response does not keep the address of its redirects
+     */
+    private static class RedirectResponse extends MockHttpServletResponse
+    {
+        private String _strLocation;
+
+        @Override
+        public void sendRedirect( String strLocation )
+        {
+            _strLocation = strLocation;
+        }
+    }
+
     private final List<Integer> _listIdForm = new ArrayList<>( );
     private final List<Integer> _listIdAppointment = new ArrayList<>( );
     private final List<Integer> _listIdRBAC = new ArrayList<>( );
@@ -159,8 +173,16 @@ public abstract class AbstractBackOfficeAccessTest extends LuteceTestCase
         instance.init( request, AppointmentFormJspBean.RIGHT_MANAGEAPPOINTMENTFORM );
         Field fieldResponse = MVCAdminJspBean.class.getDeclaredField( "_response" );
         fieldResponse.setAccessible( true );
-        fieldResponse.set( contextualInstance( instance ), new MockHttpServletResponse( ) );
+        fieldResponse.set( contextualInstance( instance ), new RedirectResponse( ) );
         return instance;
+    }
+
+    /**
+     * The address of the last redirect of a controller given by bean( )
+     */
+    protected static String redirectLocation( MVCAdminJspBean instance ) throws ReflectiveOperationException
+    {
+        return ( (RedirectResponse) readField( instance, MVCAdminJspBean.class, "_response" ) )._strLocation;
     }
 
     /**

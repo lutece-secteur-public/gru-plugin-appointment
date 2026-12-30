@@ -33,6 +33,9 @@
  */
 package fr.paris.lutece.plugins.appointment.web;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 import java.time.LocalDate;
@@ -65,7 +68,7 @@ public class AppointmentObjectAccessTest extends AbstractBackOfficeAccessTest
     {
         int nIdFormAllowed = createForm( "Allowed form", null );
         int nIdFormOther = createForm( "Other form", null );
-        grant( nIdFormAllowed, AppointmentResourceIdService.PERMISSION_VIEW_FORM );
+        grant( nIdFormAllowed, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
         MockHttpServletRequest request = request( ROLE );
         request.addParameter( PARAMETER_ID_FORM, String.valueOf( nIdFormAllowed ) );
         request.addParameter( "Search", "1" );
@@ -78,6 +81,59 @@ public class AppointmentObjectAccessTest extends AbstractBackOfficeAccessTest
 
         AppointmentFilterDTO filter = (AppointmentFilterDTO) readField( instance, AppointmentJspBean.class, "_filter" );
         assertEquals( nIdFormAllowed, filter.getIdForm( ) );
+    }
+
+    /**
+     * The list needs the permission to view the appointments. Without it, a user who can view the form goes back to its calendar, on the day of
+     * the slot, and nothing of the list is prepared.
+     */
+    @Test
+    public void testListGoesBackToTheCalendar( ) throws Exception
+    {
+        int nIdForm = createForm( "Form without its list", null );
+        grant( nIdForm, AppointmentResourceIdService.PERMISSION_VIEW_FORM );
+        for ( String strStart : new String [ ] {
+                "2026-11-10T09:00", "not a date", null
+        } )
+        {
+            MockHttpServletRequest request = request( ROLE );
+            request.addParameter( PARAMETER_ID_FORM, String.valueOf( nIdForm ) );
+            if ( strStart != null )
+            {
+                request.addParameter( "starting_date_time", strStart );
+            }
+            AppointmentJspBean instance = bean( AppointmentJspBean.class, request );
+            writeField( instance, AppointmentJspBean.class, "_filter", null );
+
+            instance.getManageAppointments( request );
+
+            String strLocation = redirectLocation( instance );
+            assertTrue( strLocation.contains( "view=viewCalendarManageAppointment" ), strLocation );
+            assertTrue( strLocation.contains( "id_form=" + nIdForm ), strLocation );
+            assertEquals( "2026-11-10T09:00".equals( strStart ), strLocation.contains( "date_of_display=2026-11-10" ), strLocation );
+            assertNull( readField( instance, AppointmentJspBean.class, "_filter" ), "nothing of the list is prepared" );
+        }
+    }
+
+    /**
+     * The list is refused without any permission on the form, and outside its workgroup
+     */
+    @Test
+    public void testListIsRefused( ) throws Exception
+    {
+        int nIdFormWithoutPermission = createForm( "Form without permission", null );
+        int nIdFormOtherWorkgroup = createForm( "Form of another workgroup", WORKGROUP_OTHER );
+        grant( nIdFormOtherWorkgroup, AppointmentResourceIdService.PERMISSION_VIEW_FORM, AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+        for ( int nIdForm : new int [ ] {
+                nIdFormWithoutPermission, nIdFormOtherWorkgroup
+        } )
+        {
+            MockHttpServletRequest request = request( ROLE );
+            request.addParameter( PARAMETER_ID_FORM, String.valueOf( nIdForm ) );
+            AppointmentJspBean instance = bean( AppointmentJspBean.class, request );
+
+            assertRefused( ( ) -> instance.getManageAppointments( request ) );
+        }
     }
 
     /**

@@ -40,6 +40,13 @@ Each class has its own logger, whose name is the full name of the class: the mes
 
 The access log of the core (`lutece.accessLogger.BO`) keeps who created, copied, modified, enabled, disabled or removed a form, its messages, its weeks and slots, and who created, modified, cancelled or removed an appointment: the ids only. An action on several slots gives one line. A workflow action refused to a visitor is counted at `warn` on `lutece.security`.
 
+## Permissions on the appointments
+
+*   "View an appointment" gives the list of the appointments of a form, the page of an appointment and the export.
+*   "View a form" gives the calendar of the form. A user without "View an appointment" who asks for the list goes back to the calendar.
+
+A role with "Delete an appointment" or "Validate or Cancel an appointment" also needs "View an appointment": these actions start from the list.
+
 ## Events
 
 The events of the appointments, slots, weeks and forms (`AppointmentEvent`, `SlotEvent`, `WeekDefinitionEvent`, `FormEvent`, `AppointmentDateChangedEvent`, `AppointmentFormRemovalEvent`, `AppointmentWorkflowActionEvent`, `SlotEndingTimeChangedEvent`) are asynchronous: observe them with `@ObservesAsync`, `@Observes` does not receive them.

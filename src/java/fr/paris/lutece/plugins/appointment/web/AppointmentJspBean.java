@@ -38,6 +38,7 @@ import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -292,6 +293,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     private static final String MARK_USER_CREATOR = "userCreator";
     private static final String JSP_MANAGE_APPOINTMENTS = "jsp/admin/plugins/appointment/ManageAppointments.jsp";
     private static final String ERROR_MESSAGE_SLOT_FULL = "appointment.message.error.slotFull";
+    private static final String ERROR_MESSAGE_LIST_NOT_AVAILABLE = "appointment.message.error.listNotAvailable";
     private static final String ERROR_MESSAGE_NB_PLACES_TO_TAKE = "appointment.message.error.nbPlacesToTake";
     private static final String ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME = "appointment.message.error.appointment.edit.expired.time";
     private static final String MARK_APPOINTMENT_DESK_ENABLED = "isDeskInstalled";
@@ -606,12 +608,14 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     }
 
     /**
-     * Get the page to manage appointments
+     * Get the page to manage appointments. The list needs the permission to view the appointments of the form. A user who can only view the
+     * form goes back to its calendar, with a message: the slots of the calendar and the breadcrumb lead to the list.
      *
      * @param request
      *            The request
      * @return The HTML code to display
      * @throws AccessDeniedException
+     *             If the user can view neither the appointments nor the form
      */
     @View( value = VIEW_MANAGE_APPOINTMENTS, securityTokenAction = SECURITY_TOKEN_ACTION )
     public synchronized String getManageAppointments( HttpServletRequest request ) throws AccessDeniedException
@@ -622,9 +626,9 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
             return redirect( request, AppointmentFormJspBean.getURLManageAppointmentForms( request ) );
         }
 
-        if ( !isAuthorizedForm( Integer.parseInt( strIdForm ), AppointmentResourceIdService.PERMISSION_VIEW_FORM ) )
+        if ( !isAuthorizedForm( Integer.parseInt( strIdForm ), AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT ) )
         {
-            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_FORM );
+            return redirectToCalendar( request, strIdForm );
         }
         String strModifDateAppointment = request.getParameter( PARAMETER_MODIF_DATE );
         if ( strModifDateAppointment != null && Boolean.parseBoolean( strModifDateAppointment ) )
@@ -880,6 +884,41 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         Form form = FormService.findFormLightByPrimaryKey( nIdForm );
         return form != null && RBACService.isAuthorized( AppointmentFormDTO.RESOURCE_TYPE, Integer.toString( nIdForm ), strPermission, (User) getUser( ) )
                 && AdminWorkgroupService.isAuthorized( form, (User) getUser( ) );
+    }
+
+    /**
+     * Go back from the list of the appointments to the calendar of the form, on the day of the slot asked for if there is one
+     *
+     * @param request
+     *            the request
+     * @param strIdForm
+     *            the form id
+     * @return the redirection
+     * @throws AccessDeniedException
+     *             if the user cannot view the form
+     */
+    private String redirectToCalendar( HttpServletRequest request, String strIdForm ) throws AccessDeniedException
+    {
+        if ( !isAuthorizedForm( Integer.parseInt( strIdForm ), AppointmentResourceIdService.PERMISSION_VIEW_FORM ) )
+        {
+            throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+        }
+        addError( ERROR_MESSAGE_LIST_NOT_AVAILABLE, getLocale( ) );
+        Map<String, String> additionalParameters = new HashMap<>( );
+        additionalParameters.put( PARAMETER_ID_FORM, strIdForm );
+        String strStartingDateTime = request.getParameter( PARAMETER_STARTING_DATE_TIME );
+        if ( StringUtils.isNotEmpty( strStartingDateTime ) )
+        {
+            try
+            {
+                additionalParameters.put( PARAMETER_DATE_OF_DISPLAY, LocalDateTime.parse( strStartingDateTime ).toLocalDate( ).toString( ) );
+            }
+            catch( DateTimeParseException e )
+            {
+                LOGGER.debug( "The starting date is not a date: the calendar opens on its default day" );
+            }
+        }
+        return redirect( request, VIEW_CALENDAR_MANAGE_APPOINTMENTS, additionalParameters );
     }
 
     /**
