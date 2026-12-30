@@ -1749,7 +1749,7 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      */
     public static String getUrlExecuteWorkflowAction( HttpServletRequest request, String strIdAppointment, String strIdAction )
     {
-        UrlItem url = new UrlItem( AppPathService.getBaseUrl( request ) + JSP_MANAGE_APPOINTMENTS );
+        UrlItem url = new UrlItem( AppPathService.getAdminProdUrl( request ) + JSP_MANAGE_APPOINTMENTS );
         url.addParameter( MVCUtils.PARAMETER_VIEW, VIEW_WORKFLOW_ACTION_FORM );
         url.addParameter( PARAMETER_ID_APPOINTMENT, strIdAppointment );
         url.addParameter( PARAMETER_ID_ACTION, strIdAction );
