@@ -69,6 +69,7 @@ public class AppointmentDAO implements IAppointmentDAO
 
     private static final String SQL_QUERY_INSERT = "INSERT INTO appointment_appointment (reference, nb_places, is_cancelled, id_action_cancelled, id_action_reported, notification, id_admin_user, admin_access_code_create, id_user, date_appointment_create, is_surbooked) VALUES ( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     private static final String SQL_QUERY_UPDATE = "UPDATE appointment_appointment SET reference = ?, nb_places = ?, is_cancelled = ?, id_action_cancelled = ?, id_action_reported = ?, notification = ?, id_admin_user = ?, admin_access_code_create = ?, id_user = ?, date_appointment_create = ? WHERE id_appointment = ?";
+    private static final String SQL_QUERY_UPDATE_NOTIFICATION = "UPDATE appointment_appointment SET notification = ? WHERE id_appointment = ? AND notification = ? AND is_cancelled = ?";
     private static final String SQL_QUERY_DELETE = "DELETE FROM appointment_appointment WHERE id_appointment = ?";
     private static final String SQL_QUERY_SELECT_COLUMNS = "SELECT appointment.id_appointment, appointment.reference, appointment.nb_places, appointment.is_cancelled, appointment.id_action_cancelled, appointment.id_action_reported, appointment.notification, appointment.id_admin_user, appointment.admin_access_code_create, appointment.id_user, appointment.date_appointment_create ";
     private static final String SQL_QUERY_SELECT = SQL_QUERY_SELECT_COLUMNS + "FROM appointment_appointment appointment WHERE id_appointment = ?";
@@ -247,6 +248,20 @@ public class AppointmentDAO implements IAppointmentDAO
             {
                 insertAppointmentSlot( apptSlot, plugin );
             }
+        }
+    }
+
+    @Override
+    public int updateNotification( int nIdAppointment, int nOldNotification, int nNewNotification, Plugin plugin )
+    {
+        try ( DAOUtil daoUtil = new DAOUtil( SQL_QUERY_UPDATE_NOTIFICATION, plugin ) )
+        {
+            daoUtil.setInt( 1, nNewNotification );
+            daoUtil.setInt( 2, nIdAppointment );
+            daoUtil.setInt( 3, nOldNotification );
+            daoUtil.setBoolean( 4, false );
+            daoUtil.executeUpdate( );
+            return daoUtil.getReturnedRowCount( );
         }
     }
 

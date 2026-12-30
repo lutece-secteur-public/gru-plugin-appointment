@@ -78,6 +78,22 @@ public interface IAppointmentDAO
     void updateAppointmentDate( Appointment appointment, Plugin plugin );
 
     /**
+     * Change the notification of an appointment (the rank of its last reminder) and no other column. The update is guarded: nothing changes when the
+     * notification is no longer the expected one, or when the appointment is cancelled or removed.
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nOldNotification
+     *            the notification expected in the database
+     * @param nNewNotification
+     *            the notification to write
+     * @param plugin
+     *            the plugin
+     * @return 1 if the notification is changed, 0 if the guard failed
+     */
+    int updateNotification( int nIdAppointment, int nOldNotification, int nNewNotification, Plugin plugin );
+
+    /**
      * Delete a record from the table
      * 
      * @param nIdAppointment

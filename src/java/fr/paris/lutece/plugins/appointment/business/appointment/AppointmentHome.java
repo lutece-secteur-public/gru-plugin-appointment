@@ -103,6 +103,22 @@ public final class AppointmentHome
     }
 
     /**
+     * Change the notification of an appointment and no other column, see {@link IAppointmentDAO#updateNotification(int, int, int, Plugin)}
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nOldNotification
+     *            the notification expected in the database
+     * @param nNewNotification
+     *            the notification to write
+     * @return true if the notification is changed
+     */
+    public static boolean updateNotification( int nIdAppointment, int nOldNotification, int nNewNotification )
+    {
+        return _dao.updateNotification( nIdAppointment, nOldNotification, nNewNotification, _plugin ) == 1;
+    }
+
+    /**
      * Delete the Appointment whose identifier is specified in parameter
      * 
      * @param nKey

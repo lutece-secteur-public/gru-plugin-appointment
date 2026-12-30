@@ -623,6 +623,27 @@ public final class AppointmentService
     }
 
     /**
+     * Change the notification of an appointment, the rank of its last reminder, without writing its other columns: unlike
+     * {@link #updateAppointment(Appointment)} with an appointment read earlier, it does not undo a cancellation made meanwhile. Among several
+     * concurrent calls with the same expected value, one only changes the notification.
+     * <p>
+     * No event is sent: the notification is in no index. A caller that also changes what the observers read sends its own event.
+     * </p>
+     *
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param nOldNotification
+     *            the notification expected in the database
+     * @param nNewNotification
+     *            the notification to write
+     * @return true if the notification is changed, false if it is no longer the expected one or if the appointment is cancelled or removed
+     */
+    public static boolean updateNotification( int nIdAppointment, int nOldNotification, int nNewNotification )
+    {
+        return AppointmentHome.updateNotification( nIdAppointment, nOldNotification, nNewNotification );
+    }
+
+    /**
      * Save an appointment in database
      *
      * @param appointmentDTO

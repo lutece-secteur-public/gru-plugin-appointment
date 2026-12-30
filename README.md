@@ -53,6 +53,8 @@ The events of the appointments, slots, weeks and forms (`AppointmentEvent`, `Slo
 
 An error of an observer is written in the log with the name of the event (counted: 1st, 10th, 100th time and at least every 15 minutes) and does not make the booking fail. The work of this observer is not done again: an observer that must not lose a change has to keep it, as the modules for Solr and Elasticsearch do.
 
+`AppointmentService.updateNotification` writes the rank of the last reminder of an appointment only, and only when the appointment is not cancelled and still has the expected rank. It sends no event.
+
 ## Running the tests
 
 The plugin appointment have junit tests suites.
