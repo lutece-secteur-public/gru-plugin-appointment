@@ -119,6 +119,17 @@ public final class AppointmentHome
     }
 
     /**
+     * Put the notification of an appointment back to 0 and change no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     */
+    public static void resetNotification( int nIdAppointment )
+    {
+        _dao.resetNotification( nIdAppointment, _plugin );
+    }
+
+    /**
      * Delete the Appointment whose identifier is specified in parameter
      * 
      * @param nKey

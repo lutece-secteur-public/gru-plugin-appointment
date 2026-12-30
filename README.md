@@ -55,6 +55,8 @@ An error of an observer is written in the log with the name of the event (counte
 
 `AppointmentService.updateNotification` writes the rank of the last reminder of an appointment only, and only when the appointment is not cancelled and still has the expected rank. It sends no event.
 
+This rank goes back to 0 when an appointment is moved to another date or time, in the same transaction: the reminders of the new date are sent. It stays the same when the appointment is saved again on the same date and time.
+
 ## Running the tests
 
 The plugin appointment have junit tests suites.

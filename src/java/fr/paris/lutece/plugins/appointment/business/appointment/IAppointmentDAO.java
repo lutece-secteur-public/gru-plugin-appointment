@@ -94,6 +94,16 @@ public interface IAppointmentDAO
     int updateNotification( int nIdAppointment, int nOldNotification, int nNewNotification, Plugin plugin );
 
     /**
+     * Put the notification of an appointment back to 0, whatever its value, and change no other column
+     * 
+     * @param nIdAppointment
+     *            the id of the appointment
+     * @param plugin
+     *            the plugin
+     */
+    void resetNotification( int nIdAppointment, Plugin plugin );
+
+    /**
      * Delete a record from the table
      * 
      * @param nIdAppointment

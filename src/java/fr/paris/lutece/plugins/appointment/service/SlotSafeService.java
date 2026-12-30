@@ -46,6 +46,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -55,6 +56,7 @@ import java.util.stream.Collectors;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.collections.CollectionUtils;
 import fr.paris.lutece.plugins.appointment.business.appointment.Appointment;
+import fr.paris.lutece.plugins.appointment.business.appointment.AppointmentHome;
 import fr.paris.lutece.plugins.appointment.business.appointment.AppointmentSlot;
 import fr.paris.lutece.plugins.appointment.business.form.Form;
 import fr.paris.lutece.plugins.appointment.business.planning.TimeSlot;
@@ -741,6 +743,8 @@ public final class SlotSafeService
         AppointmentService.buildListAppointmentSlot( appointmentDTO );
         appointmentDTO.setIsSurbooked( false );
         User user = appointmentDTO.getUser( );
+        LocalDateTime oldStart = null;
+        LocalDateTime newStart = null;
         if ( isReport )
         {
             // Read again under the locks: a concurrent cancellation or move is seen
@@ -754,6 +758,7 @@ public final class SlotSafeService
                 Slot slt = SlotService.findSlotById( appointmentSlot.getIdSlot( ) );
                 if ( slt != null )
                 {
+                    oldStart = first( oldStart, slt.getStartingDateTime( ) );
                     oldAppointment.addSlot( slt );
                     SlotHome.releasePlaces( appointmentSlot.getIdSlot( ), appointmentSlot.getNbPlaces( ) );
                 }
@@ -776,6 +781,7 @@ public final class SlotSafeService
             {
                 throw new SlotFullException( "ERROR SLOT FULL, ID SLOT: " + appSlot.getIdSlot( ) );
             }
+            newStart = first( newStart, slt.getStartingDateTime( ) );
             nbSumRemainingPlaces += slt.getNbRemainingPlaces( );
             if ( !SlotHome.bookPlaces( appSlot.getIdSlot( ), appSlot.getNbPlaces( ), bOverbookingAllowed, strToken, lNow ) )
             {
@@ -796,6 +802,12 @@ public final class SlotSafeService
             user = UserService.saveUser( appointmentDTO );
         }
         Appointment appointment = AppointmentService.buildAndCreateAppointment( appointmentDTO, user );
+        if ( isReport && !Objects.equals( oldStart, newStart ) )
+        {
+            // The last reminder was sent for the former date: the reminders of the new one are sent
+            AppointmentHome.resetNotification( appointment.getIdAppointment( ) );
+            appointment.setNotification( 0 );
+        }
         if ( !isReport && CollectionUtils.isNotEmpty( appointmentDTO.getListResponse( ) ) )
         {
             for ( Response response : appointmentDTO.getListResponse( ) )
@@ -810,6 +822,20 @@ public final class SlotSafeService
         }
         appointmentDTO.setUser( user );
         return appointment;
+    }
+
+    /**
+     * Give the first of two dates
+     * 
+     * @param first
+     *            a date, null for none
+     * @param second
+     *            another date
+     * @return the first of them
+     */
+    private static LocalDateTime first( LocalDateTime first, LocalDateTime second )
+    {
+        return first == null || second.isBefore( first ) ? second : first;
     }
 
     /**
