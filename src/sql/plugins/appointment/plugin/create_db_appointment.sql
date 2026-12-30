@@ -170,6 +170,7 @@ CREATE TABLE IF NOT EXISTS appointment_appointment_response (
 
 CREATE INDEX fk_appointment_appointment_response_appointment_appointment_idx ON appointment_appointment_response (id_appointment ASC);
 CREATE UNIQUE INDEX appointment_appointment_response_unique ON appointment_appointment_response (id_appointment,id_response);
+CREATE INDEX idx_appointment_appointment_response_id_response ON appointment_appointment_response (id_response);
 
 -- -----------------------------------------------------
 -- Table appointment_calendar_template

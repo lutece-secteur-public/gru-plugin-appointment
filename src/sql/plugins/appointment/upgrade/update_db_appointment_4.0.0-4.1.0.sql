@@ -63,3 +63,14 @@ CREATE TABLE IF NOT EXISTS appointment_slot_hold (
 CREATE INDEX idx_appointment_slot_hold_slot_expires ON appointment_slot_hold (id_slot, expires_at);
 CREATE INDEX idx_appointment_slot_hold_token ON appointment_slot_hold (token);
 CREATE INDEX idx_appointment_slot_hold_user_key ON appointment_slot_hold (user_key);
+
+-- changeset appointment:update_db_appointment_4.0.0-4.1.0-response-index.sql dbms:mariadb,mysql
+-- preconditions onFail:MARK_RAN onError:WARN
+-- precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = database() AND table_name = 'appointment_appointment_response' AND index_name = 'idx_appointment_appointment_response_id_response'
+-- The answers of an appointment are deleted by id_response: without an index, each deletion locked the answers of the other appointments.
+CREATE INDEX idx_appointment_appointment_response_id_response ON appointment_appointment_response (id_response);
+
+-- changeset appointment:update_db_appointment_4.0.0-4.1.0-response-index-postgreSQL.sql dbms:postgresql
+-- preconditions onFail:MARK_RAN onError:WARN
+-- precondition-sql-check expectedResult:0 SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'idx_appointment_appointment_response_id_response'
+CREATE INDEX idx_appointment_appointment_response_id_response ON appointment_appointment_response (id_response);
