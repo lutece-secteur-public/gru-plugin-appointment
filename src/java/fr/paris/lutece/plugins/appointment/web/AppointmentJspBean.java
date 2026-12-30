@@ -1498,20 +1498,43 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
     }
 
     /**
+     * Check that the user is allowed to see the appointment of the session: to view it when it exists, to create one on its form when it is new
+     *
+     * @throws AccessDeniedException
+     *             If the user is not allowed
+     */
+    private void checkValidatedAppointmentPermission( ) throws AccessDeniedException
+    {
+        if ( _validatedAppointment.getIdAppointment( ) != 0 )
+        {
+            getAuthorizedAppointment( _validatedAppointment.getIdAppointment( ), AppointmentResourceIdService.PERMISSION_VIEW_APPOINTMENT );
+        }
+        else
+            if ( !isAuthorizedForm( _validatedAppointment.getIdForm( ), AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT ) )
+            {
+                throw new AccessDeniedException( AppointmentResourceIdService.PERMISSION_CREATE_APPOINTMENT );
+            }
+    }
+
+    /**
      * Display the recap before validating an appointment
      *
      * @param request
      *            The request
      * @return The HTML content to display or the next URL to redirect to
+     * @throws AccessDeniedException
+     *             If the user is not allowed to see the appointment being entered
      */
     @View( value = VIEW_DISPLAY_RECAP_APPOINTMENT, securityTokenAction = SECURITY_TOKEN_ACTION )
-    public synchronized String displayRecapAppointment( HttpServletRequest request )
+    public synchronized String displayRecapAppointment( HttpServletRequest request ) throws AccessDeniedException
     {
         if ( _validatedAppointment == null || _appointmentForm == null || CollectionUtils.isEmpty( _validatedAppointment.getSlot( ) ) )
         {
             return redirect( request,
                     AdminMessageService.getMessageUrl( request, ERROR_MESSAGE_SLOT_EDIT_TASK_EXPIRED_TIME, AdminMessage.TYPE_STOP ) );
         }
+
+        checkValidatedAppointmentPermission( );
 
         String strComeFromCalendar = request.getParameter( PARAMETER_COME_FROM_CALENDAR );
         if ( StringUtils.isNotEmpty( strComeFromCalendar ) )
@@ -1618,9 +1641,11 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
      * @param request
      *            The request
      * @return null once the download is sent, or the URL of the forms list when the file is not found
+     * @throws AccessDeniedException
+     *             If the user is not allowed to see the appointment being entered
      */
     @View( VIEW_DOWNLOAD_FILE_FROM_SESSION )
-    public synchronized String getDownloadFileFromSession( HttpServletRequest request )
+    public synchronized String getDownloadFileFromSession( HttpServletRequest request ) throws AccessDeniedException
     {
         String strIdResponse = request.getParameter( PARAMETER_ID_RESPONSE );
         File respfile = null;
@@ -1632,6 +1657,10 @@ public class AppointmentJspBean extends AbstractAppointmentJspBean
         int nIdResponse = Integer.parseInt( strIdResponse );
         // The rank of the file among the files of the question (one response per file)
         int nFileIndex = NumberUtils.toInt( request.getParameter( PARAMETER_FILE_INDEX ), 0 );
+        if ( _validatedAppointment != null )
+        {
+            checkValidatedAppointmentPermission( );
+        }
         List<Response> lResponse = ( _validatedAppointment != null ) ? _validatedAppointment.getListResponse( ) : List.of( );
 
         int nFile = 0;

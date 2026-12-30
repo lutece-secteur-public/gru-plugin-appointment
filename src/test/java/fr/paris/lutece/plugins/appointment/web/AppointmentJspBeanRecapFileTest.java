@@ -50,7 +50,6 @@ import fr.paris.lutece.portal.business.rbac.RBACRole;
 import fr.paris.lutece.portal.business.user.AdminUser;
 import fr.paris.lutece.portal.util.mvc.admin.MVCAdminJspBean;
 import fr.paris.lutece.test.AdminUserUtils;
-import fr.paris.lutece.test.LuteceTestCase;
 import fr.paris.lutece.test.mocks.MockHttpServletRequest;
 import fr.paris.lutece.test.mocks.MockHttpServletResponse;
 import jakarta.enterprise.inject.spi.CDI;
@@ -58,10 +57,8 @@ import jakarta.enterprise.inject.spi.CDI;
 /**
  * BO summary of an appointment before saving: download of the files of a question that holds several files
  */
-public class AppointmentJspBeanRecapFileTest extends LuteceTestCase
+public class AppointmentJspBeanRecapFileTest extends AbstractBackOfficeAccessTest
 {
-    private static final String ROLE_SUPER_ADMIN = "super_admin";
-
     @Test
     public void testSecondFileOfAQuestion( ) throws Exception
     {
@@ -84,6 +81,7 @@ public class AppointmentJspBeanRecapFileTest extends LuteceTestCase
             listResponses.add( response );
         }
         AppointmentDTO appointment = new AppointmentDTO( );
+        appointment.setIdForm( createForm( "Recap file", null ) );
         appointment.setListResponse( listResponses );
 
         MockHttpServletRequest request = new MockHttpServletRequest( );
